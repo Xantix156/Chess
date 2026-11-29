@@ -4,13 +4,16 @@ import com.google.gson.Gson;
 import software.ulpgc.chess.architecture.application.model.Color;
 import software.ulpgc.chess.architecture.application.model.File;
 import software.ulpgc.chess.architecture.application.model.Game;
+import software.ulpgc.chess.architecture.application.model.Move;
 import software.ulpgc.chess.architecture.application.model.Piece;
+import software.ulpgc.chess.architecture.application.model.Promotion;
 import software.ulpgc.chess.architecture.application.model.Rank;
 import software.ulpgc.chess.architecture.application.model.Square;
 import software.ulpgc.chess.architecture.application.model.State;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 
 public class GameJson {
     private final Gson gson;
@@ -24,8 +27,29 @@ public class GameJson {
         return request == null ? null : request.fen();
     }
 
+    public Move move(String body) {
+        MoveRequest request = gson.fromJson(body, MoveRequest.class);
+        if (request == null || request.from() == null || request.to() == null) return null;
+        if (!request.from().matches("[a-hA-H][1-8]") || !request.to().matches("[a-hA-H][1-8]")) {
+            throw new IllegalArgumentException("Invalid coordinates");
+        }
+        Promotion promotion = request.promotion() == null ? null : Promotion.valueOf(request.promotion());
+        return new Move(Square.at(request.from()), Square.at(request.to()), promotion);
+    }
+
     public String created(Game game) {
         return gson.toJson(new CreatedGameResponse(game.id()));
+    }
+
+    public Square square(String value) {
+        if (value == null || !value.matches("[a-hA-H][1-8]")) {
+            throw new IllegalArgumentException("Invalid coordinates");
+        }
+        return Square.at(value);
+    }
+
+    public String legalMoves(Square from, List<Square> destinations) {
+        return gson.toJson(new LegalMovesResponse(coordinate(from), destinations.stream().map(this::coordinate).toList()));
     }
 
     public String game(Game game) {
@@ -53,6 +77,8 @@ public class GameJson {
     }
 
     private record CreateGameRequest(String fen) {}
+    private record MoveRequest(String from, String to, String promotion) {}
+    private record LegalMovesResponse(String from, List<String> destinations) {}
     private record CreatedGameResponse(String id) {}
     private record ErrorResponse(String error, String message) {}
     private record GameResponse(String id, PositionResponse position) {}

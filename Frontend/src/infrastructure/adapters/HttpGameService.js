@@ -9,6 +9,11 @@ export class HttpGameService extends GameService {
   create(fen) { return this.request('/games', 'POST', { fen }); }
   get(id) { return this.request(`/games/${encodeURIComponent(id)}`); }
   update(id, fen) { return this.request(`/games/${encodeURIComponent(id)}`, 'PUT', { fen }); }
+  move(id, from, to) { return this.request(`/games/${encodeURIComponent(id)}/moves`, 'POST', { from, to }); }
+  async legalMoves(id, from) {
+    const result = await this.request(`/games/${encodeURIComponent(id)}/moves?from=${encodeURIComponent(from)}`);
+    return result.destinations;
+  }
 
   async request(path, method = 'GET', body) {
     let response;

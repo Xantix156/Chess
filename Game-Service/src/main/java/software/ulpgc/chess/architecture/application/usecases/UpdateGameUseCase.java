@@ -32,9 +32,9 @@ public class UpdateGameUseCase {
             return GameResult.failure(GameError.INVALID_POSITION);
         }
         try {
-            Game game = new Game(id, position);
-            repository.save(game);
-            return GameResult.success(game);
+            return repository.update(id, current -> new Game(current.id(), position))
+                    .map(GameResult::success)
+                    .orElseGet(() -> GameResult.failure(GameError.GAME_NOT_FOUND));
         } catch (RuntimeException exception) {
             return GameResult.failure(GameError.INTERNAL_ERROR);
         }

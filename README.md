@@ -22,6 +22,8 @@ Game-Service/
           Game.java
           GameError.java
           GameResult.java
+          LegalMovesResult.java
+          Move.java
           Piece.java
           Position.java
           Rank.java
@@ -34,11 +36,15 @@ Game-Service/
           GameRepository.java
           GameIdGenerator.java
         domain/
+          MoveRules.java
+          InvalidMoveException.java
           package-info.java
         usecases/
           CreateGameUseCase.java
           GetGameUseCase.java
+          GetLegalMovesUseCase.java
           UpdateGameUseCase.java
+          MakeMoveUseCase.java
           package-info.java
     infrastructure/
       adapters/
@@ -56,20 +62,24 @@ Game-Service/
   las piezas y `State` las condiciones de juego. `Position` agrupa ambos y
   `Game` identifica una partida mediante un `String id` y su posicion actual.
 - `architecture.application.ports`: contratos para interactuar con el nucleo.
-- `architecture.application.domain`: reglas y operaciones de ajedrez, como los
-  movimientos de las piezas. El paquete esta reservado; sus reglas estan
-  pendientes de implementar.
+- `architecture.application.domain`: `MoveRules` valida movimientos ordinarios,
+  capturas, turnos, caminos libres y seguridad del rey. Devuelve una nueva
+  `Position` o lanza `InvalidMoveException`, que captura el caso de uso.
 - `architecture.application.usecases`: coordinacion de cada operacion mediante
   el dominio y los puertos, y gestion de sus errores recuperables.
   `CreateGameUseCase` interpreta una posicion, obtiene un identificador y guarda
   la partida. `GetGameUseCase` busca por identificador y `UpdateGameUseCase`
   reemplaza la posicion de una partida existente conservando su ID. Devuelven un
   `GameResult` con la partida o un `GameError`, sin codigos HTTP.
+  `MakeMoveUseCase` aplica las reglas a la posicion actual y guarda el resultado
+  mediante la operacion atomica `GameRepository.update`.
+  `GetLegalMovesUseCase` consulta los destinos sin modificar la partida y
+  devuelve un `LegalMovesResult`.
 - `infrastructure.adapters`: lectores FEN, repositorio concurrente en memoria,
   generacion de identificadores UUID, DTO y conversion JSON con Gson, y servidor
   y controladores HTTP con Javalin.
 - `Main`: punto de entrada que construye e inyecta los adaptadores y arranca el
-  servidor. Los tres casos de uso comparten la misma instancia del repositorio.
+  servidor. Los casos de uso comparten la misma instancia del repositorio.
 
 Todo `architecture.application` es el nucleo: solo usa sus propios tipos y la
 biblioteca estandar de Java. No debe depender de Javalin, Gson, persistencia,
@@ -139,9 +149,24 @@ recarga manual y editor para guardar una nueva posicion mediante PUT. Los
 botones Inicial y Ejemplo solo preparan el editor: es necesario crear una
 partida o pulsar Guardar posicion para aplicar el contenido al servidor.
 
-Las casillas todavia no permiten realizar movimientos: la interaccion actual
-es inspeccionar y cargar posiciones completas. Al abrir la pagina sin ID se
-muestra una vista previa local; no se crea una partida automaticamente.
+Para mover, crear o abrir una partida y arrastrar una pieza del turno actual
+hasta su destino, o seleccionar origen y destino con dos clics o toques.
+El arrastre muestra la pieza junto al puntero y resalta el destino; soltar
+fuera del tablero, sobre el origen o pulsar Escape cancela el arrastre.
+Seleccionar la misma pieza cancela; seleccionar otra
+pieza propia cambia el origen. El tablero solo cambia cuando el servidor
+confirma la jugada y el editor FEN se actualiza con la posicion resultante.
+Si falla, se mantienen la posicion y la seleccion para poder elegir otro
+destino. Tambien funciona con el tablero girado.
+
+Al seleccionar una pieza o empezar a arrastrarla, se consultan sus destinos
+legales al servidor. Las casillas vacias se marcan con circulos semitransparentes
+y las capturas con un aro alrededor de la pieza rival. Las marcas desaparecen
+al cancelar la seleccion o completar una jugada; las respuestas de consultas
+anteriores no pueden reemplazar las de la seleccion actual.
+
+Al abrir la pagina sin ID se muestra una vista previa local; no se crea una
+partida automaticamente. En esta vista, las casillas solo se inspeccionan.
 
 ### Arquitectura hexagonal ligera
 
@@ -156,6 +181,7 @@ Frontend/
       model/position.js
       ports/GameService.js
       usecases/GameUseCases.js
+      usecases/selectSquare.js
     infrastructure/adapters/
       HttpGameService.js
       ui/BoardView.js
@@ -226,7 +252,7 @@ Game game = new Game("game-1", position);
 
 ## Estado del proyecto
 
-Game Service permite crear, consultar y actualizar partidas por HTTP. Usa Javalin para el
+Game Service permite crear, consultar, actualizar y mover piezas por HTTP. Usa Javalin para el
 transporte y Gson de forma explicita para los JSON, sin necesitar Jackson.
 `GameRepository` y `GameIdGenerator` son puertos: los casos de uso no conocen
 ni el mapa en memoria ni UUID. JUnit solo se utiliza en las pruebas.
@@ -234,9 +260,9 @@ ni el mapa en memoria ni UUID. JUnit solo se utiliza en las pruebas.
 Las partidas se pierden al reiniciar. Los lectores FEN tienen una validacion
 limitada: el caso de uso captura las excepciones de lectura, pero todavia no
 se comprueba exhaustivamente la estructura del FEN ni la legalidad de una
-posicion. `Board.move` solo traslada una pieza, sin validar reglas ni actualizar
-`State`. Todavia no hay endpoint de movimientos, salas, historial ni base de
-datos.
+posicion. `Board.move` es una transformacion de datos; el endpoint de movimientos
+la utiliza a traves de `MoveRules`, que valida la jugada y actualiza `State`.
+Todavia no hay salas, historial persistente ni base de datos.
 
 Matches, Players, autenticacion y registro se incorporaran como servicios
 cuando se implementen sus responsabilidades y contratos de comunicacion.
@@ -270,7 +296,66 @@ posicion; no se aplica como un movimiento ni incrementa contadores.
 
 Se usa para cargar o reproducir posiciones, no para validar jugadas. Las
 actualizaciones concurrentes no tienen control de version: prevalece la
-ultima escritura.
+ultima escritura. Cada sustitucion es atomica respecto de otros PUT y
+movimientos de esa partida.
+
+### Consultar destinos legales
+
+`GET /games/{id}/moves?from=e2` devuelve `200 OK`:
+
+```json
+{"from":"e2","destinations":["e3","e4"]}
+```
+
+Es una consulta sin cambios en la partida. `GetLegalMovesUseCase` usa el puerto
+`GameRepository` y `MoveRules.legalDestinations`, que reutiliza las reglas de
+las jugadas: caminos, capturas, turno y seguridad del rey. Las jugadas especiales
+pendientes no se incluyen. Una pieza bloqueada devuelve una lista vacia.
+Origen ausente o invalido: `400`; pieza sin el turno: `409`; partida inexistente:
+`404`. Las pistas corresponden a la posicion consultada; al mover, el servidor
+vuelve a validar contra la posicion actual.
+
+### Realizar un movimiento
+
+`POST /games/{id}/moves`, con `Content-Type: application/json`:
+
+```json
+{"from":"e2","to":"e4"}
+```
+
+Devuelve `200 OK` con la partida completa, igual que GET. Conserva el ID y
+aplica el movimiento a la posicion guardada en el servidor, no a una copia
+enviada por el navegador. Una peticion rechazada no modifica el tablero ni
+el estado. El POST no es idempotente: no debe reenviarse automaticamente tras
+una perdida de conexion sin consultar antes la partida.
+
+Reglas implementadas en `MoveRules`:
+
+- Origen ocupado, destino diferente, turno correcto y prohibicion de capturar
+  piezas propias o al rey contrario.
+- Peones: avance simple y doble desde su fila inicial con camino libre,
+  capturas diagonales ordinarias y direccion segun el color.
+- Torres, alfiles y damas: geometria y ausencia de piezas intermedias.
+- Caballos: salto en L. Reyes: un paso a una casilla no atacada.
+- Seguridad del rey: rechaza movimientos que dejen o pongan al propio rey en
+  jaque, incluyendo clavadas y reyes adyacentes. Para mover se requiere
+  exactamente un rey de cada color.
+- Cambio de turno, numero de jugada tras mover negras, reinicio del contador
+  de medios movimientos al mover peon o capturar y aumento en otros casos.
+- Derechos de enroque: se pierden al mover rey o torre, o al capturar una torre
+  en su esquina inicial. La casilla al paso se registra tras el avance doble
+  de un peon y caduca en la siguiente jugada.
+
+Enroque, captura al paso y promocion estan pendientes y se rechazan con
+`UNSUPPORTED_MOVE`. Registrar sus datos en `State` no significa que esas
+jugadas esten disponibles. No se detectan jaque mate, ahogado ni tablas ni se
+genera una lista de destinos legales. Tampoco hay asignacion de colores a
+usuarios: cualquier cliente puede mover el color que tenga el turno.
+
+`InMemoryGameRepository.update` usa `ConcurrentHashMap.computeIfPresent` para
+leer, validar y guardar cada jugada atomicamente. Dos peticiones del mismo
+turno no pueden aplicar sendos movimientos sobre la posicion anterior. Los
+adaptadores futuros deben conservar este contrato del puerto.
 
 ### Consultar partida
 
@@ -312,6 +397,9 @@ DTO del adaptador `GameJson`, sin serializar directamente el mapa de `Board`.
 | 400 | `INVALID_REQUEST` | JSON mal formado o con una estructura incompatible. |
 | 400 | `INVALID_POSITION` | FEN ausente, vacio o que el lector no puede interpretar. |
 | 404 | `GAME_NOT_FOUND` | No existe la partida solicitada. |
+| 400 | `INVALID_MOVE` | Coordenadas incompletas o invalidas, geometria, bloqueo o rey inseguro. |
+| 409 | `WRONG_TURN` | La pieza elegida no pertenece al color con el turno actual. |
+| 422 | `UNSUPPORTED_MOVE` | Enroque, captura al paso o promocion pendientes. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | El POST o PUT no tiene tipo `application/json`. |
 | 500 | `INTERNAL_ERROR` | Fallo interno, por ejemplo al guardar o buscar. |
 
@@ -329,6 +417,8 @@ Con el servidor arrancado, en otra consola PowerShell:
 $request = @{ fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" } | ConvertTo-Json
 $created = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:7070/games" -ContentType "application/json" -Body $request
 Invoke-RestMethod -Uri ("http://127.0.0.1:7070/games/" + $created.id) | ConvertTo-Json -Depth 10
+$move = @{ from = "e2"; to = "e4" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri ("http://127.0.0.1:7070/games/" + $created.id + "/moves") -ContentType "application/json" -Body $move | ConvertTo-Json -Depth 10
 ```
 
 Las pruebas automatizadas se ejecutan con `mvn verify`. Incluyen:
@@ -341,6 +431,11 @@ Las pruebas automatizadas se ejecutan con `mvn verify`. Incluyen:
 - Independencia entre partidas y respuestas 400, 404 y 415.
 - Actualizacion y consulta posterior, conservacion del ID, repeticion de PUT,
   partida inexistente y preservacion de la posicion anterior ante errores.
+- Movimiento de todos los tipos de pieza y colores, capturas, turnos,
+  obstaculos, clavadas, jaque, contadores y derechos de enroque.
+- Dos movimientos simultaneos del mismo color: solo uno puede aplicarse.
+- Flujo HTTP de movimientos y capturas, peticiones invalidas y jugadas especiales
+  rechazadas, sin modificar la partida ante un fallo.
 
 Para las pruebas del frontend:
 
@@ -355,6 +450,17 @@ temporales y cierran sus servidores al terminar.
 
 Comprobacion manual en el navegador: crear partida, elegir Ejemplo, guardar
 posicion, recargar la pagina, abrir por ID y probar un FEN no interpretable.
+Para los movimientos: crear una partida inicial, intentar `e2-e5` (rechazado),
+jugar `e2-e4`, `d7-d5` y capturar `e4-d5`; comprobar 31 piezas y turno de negras.
+Recargar la pagina y comprobar que la captura sigue guardada. Girar el tablero
+y jugar `g8-f6`. Estas operaciones se han probado con el backend real.
+Tambien se ha probado el arrastre con `e2-e4`, la captura `e4-d5`,
+`g8-f6` con el tablero girado, el rechazo de `e2-e5` y la cancelacion
+al soltar fuera del tablero. Los dos clics y la seleccion por teclado
+siguen funcionando despues de arrastrar.
+Las pistas se han comprobado con los destinos `e3/e4` del peon y `a3/c3`
+del caballo, la cancelacion de seleccion, el tablero girado y el aro de
+captura en `d5` tras `e2-e4` y `d7-d5`.
 Se ha comprobado este flujo con el backend real, giro e inspeccion de casillas,
 sin errores de consola, y vistas de escritorio y movil sin desbordamiento
 horizontal. Los servidores de esa comprobacion se cerraron al terminar.

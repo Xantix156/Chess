@@ -60,6 +60,18 @@ public class Board {
         this.pieces = Map.copyOf(pieces);
     }
 
+    public Board without(Square square) {
+        Map<Square, Piece> result = new HashMap<>(pieces);
+        result.remove(square);
+        return new Board(result);
+    }
+
+    public Board withPiece(Square square, Piece piece) {
+        Map<Square, Piece> result = new HashMap<>(pieces);
+        result.put(square, piece);
+        return new Board(result);
+    }
+
     Piece pieceAt(File file, Rank rank) {
         return pieceAt(new Square(file, rank));
     }

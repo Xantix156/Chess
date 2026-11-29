@@ -17,31 +17,31 @@ public enum Piece {
     BlackKing,
     BlackQueen;
 
-    Color color(){
+    public Color color(){
         return isWhite() ? White : Black;
     }
 
-    boolean isPawn(){
+    public boolean isPawn(){
         return this == WhitePawn || this == BlackPawn;
     }
 
-    boolean isRook(){
+    public boolean isRook(){
         return this == WhiteRook || this == BlackRook;
     }
 
-    boolean isKnight(){
+    public boolean isKnight(){
         return this == WhiteKnight || this == BlackKnight;
     }
 
-    boolean isQueen(){
+    public boolean isQueen(){
         return this == WhiteQueen || this == BlackQueen;
     }
 
-    boolean isKing(){
+    public boolean isKing(){
         return this == WhiteKing || this == BlackKing;
     }
 
-    boolean isBishop(){
+    public boolean isBishop(){
         return this == WhiteBishop || this == BlackBishop;
     }
 

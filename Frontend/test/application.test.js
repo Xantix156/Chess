@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { initialPosition, positionToFen, INITIAL_FEN, GameServiceError } from '../src/architecture/application/model/position.js';
 import { GameUseCases } from '../src/architecture/application/usecases/GameUseCases.js';
 import { HttpGameService } from '../src/infrastructure/adapters/HttpGameService.js';
+import { selectSquare } from '../src/architecture/application/usecases/selectSquare.js';
 
 test('serializes initial and sparse positions to FEN including state', () => {
   assert.equal(positionToFen(initialPosition()), INITIAL_FEN);
@@ -48,4 +49,37 @@ test('HTTP adapter sends PUT with JSON and preserves server errors', async () =>
 test('HTTP adapter explains unavailable backend', async () => {
   const adapter = new HttpGameService('/api', async () => { throw new TypeError('offline'); });
   await assert.rejects(adapter.get('game'), error => error.code === 'CONNECTION_ERROR');
+});
+
+test('selection supports origin, target, cancellation and changing own piece', () => {
+  const game = { id: 'game-1', position: initialPosition() };
+  assert.equal(selectSquare(game, null, 'e7').selected, null);
+  assert.equal(selectSquare(game, null, 'e2').selected, 'e2');
+  assert.equal(selectSquare(game, 'e2', 'd2').selected, 'd2');
+  assert.equal(selectSquare(game, 'e2', 'e2').selected, null);
+  assert.deepEqual(selectSquare(game, 'e2', 'e4').move, { from: 'e2', to: 'e4' });
+  assert.equal(selectSquare({ ...game, id: null }, 'e2', 'e4').move, undefined);
+});
+
+test('move use case delegates and errors never produce optimistic changes', async () => {
+  const game = { id: 'game-1', position: initialPosition() };
+  const before = structuredClone(game);
+  const cases = new GameUseCases({ async move(id, from, to) {
+    assert.deepEqual([id, from, to], ['game-1', 'e2', 'e5']);
+    throw new GameServiceError('INVALID_MOVE', 'Movimiento inválido');
+  } });
+  assert.equal((await cases.move('game-1', 'e2', 'e5')).error.code, 'INVALID_MOVE');
+  assert.deepEqual(game, before);
+  assert.equal((await cases.move(null, 'e2', 'e4')).error.code, 'INVALID_INPUT');
+  assert.equal((await cases.move('game-1', 'e2', 'e2')).error.code, 'INVALID_INPUT');
+});
+
+test('HTTP move adapter uses the movement endpoint and request fields', async () => {
+  const adapter = new HttpGameService('/api', async (url, options) => {
+    assert.equal(url, '/api/games/game-1/moves');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), { from: 'e2', to: 'e4' });
+    return new Response(JSON.stringify({ id: 'game-1' }), { status: 200 });
+  });
+  assert.equal((await adapter.move('game-1', 'e2', 'e4')).id, 'game-1');
 });

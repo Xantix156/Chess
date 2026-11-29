@@ -1,5 +1,6 @@
 import { initialPosition, INITIAL_FEN, EXAMPLE_FEN, positionToFen } from '../../../architecture/application/model/position.js';
 import { BoardView, pieceName } from './BoardView.js';
+import { selectSquare } from '../../../architecture/application/usecases/selectSquare.js';
 
 export class GameView {
   constructor(useCases) {
@@ -8,11 +9,10 @@ export class GameView {
     this.flipped = false;
     this.selected = null;
     this.busy = false;
-    this.board = new BoardView(document.querySelector('#chessboard'), square => {
-      this.selected = square;
-      this.render();
-      document.querySelector(`[data-square="${square}"]`)?.focus({ preventScroll: true });
-    });
+    this.destinations = [];
+    this.hintRequest = 0;
+    this.board = new BoardView(document.querySelector('#chessboard'),
+      square => this.select(square), (from, to) => this.drop(from, to), from => this.beginDrag(from));
   }
 
   start() {
@@ -40,7 +40,59 @@ export class GameView {
     if (id) { document.querySelector('#game-id').value = id; this.load(id); }
   }
 
+  async select(square) {
+    if (this.busy) return;
+    const action = selectSquare(this.game, this.selected, square);
+    this.clearHints();
+    this.selected = action.selected;
+    this.render();
+    if (action.move) {
+      const { from, to } = action.move;
+      await this.run(() => this.useCases.move(this.game.id, from, to), `Movimiento ${from} → ${to} guardado.`);
+    } else {
+      this.feedback(action.message, 'info');
+      this.loadHints();
+    }
+    document.querySelector(`[data-square="${square}"]`)?.focus({ preventScroll: true });
+  }
+
   fen() { return document.querySelector('#fen-input').value; }
+
+  clearHints() {
+    this.hintRequest++;
+    this.destinations = [];
+    this.board.showDestinations([]);
+  }
+
+  async loadHints() {
+    const game = this.game;
+    const from = this.selected;
+    const request = ++this.hintRequest;
+    if (!game.id || !game.position.board[from]?.startsWith(game.position.state.turn)) return;
+    const result = await this.useCases.legalMoves(game.id, from);
+    if (request !== this.hintRequest || game !== this.game || from !== this.selected || this.busy) return;
+    if (result.error) {
+      this.feedback(`No se pudieron cargar los destinos: ${result.error.message}`, 'error');
+      return;
+    }
+    this.destinations = result.destinations;
+    this.board.showDestinations(this.destinations);
+  }
+
+  beginDrag(from) {
+    this.clearHints();
+    this.selected = from;
+    this.board.showSelection(from);
+    document.querySelector('#selection-text').textContent = `${from} · ${pieceName(this.game.position.board[from])}`;
+    this.loadHints();
+  }
+
+  async drop(from, to) {
+    if (this.busy || !this.game.id || !this.game.position.board[from]?.startsWith(this.game.position.state.turn)) return;
+    this.selected = from;
+    await this.select(to);
+  }
+
   load(id) { return this.run(() => this.useCases.load(id), 'Partida cargada desde el servidor.'); }
 
   preset(fen) {
@@ -50,6 +102,7 @@ export class GameView {
 
   async run(operation, successMessage) {
     if (this.busy) return;
+    this.clearHints();
     this.busy = true;
     this.setControls();
     this.feedback('Conectando con tu partida…', 'info');
@@ -67,7 +120,11 @@ export class GameView {
       this.feedback(successMessage, 'success');
     } catch {
       this.feedback('No se pudo mostrar la partida. Inténtalo de nuevo.', 'error');
-    } finally { this.busy = false; this.setControls(); }
+    } finally {
+      this.busy = false;
+      this.setControls();
+      if (this.selected) this.loadHints();
+    }
   }
 
   feedback(message, kind) {
@@ -78,6 +135,7 @@ export class GameView {
   }
 
   setControls() {
+    if (this.busy) this.board.cancelDrag();
     document.querySelectorAll('button').forEach(button => {
       button.disabled = this.busy || (button.hasAttribute('data-needs-game') && !this.game.id);
     });
@@ -87,9 +145,9 @@ export class GameView {
 
   render() {
     const { board, state } = this.game.position;
-    this.board.render(board, this.flipped, this.selected);
+    this.board.render(board, this.flipped, this.selected, this.game.id ? state.turn : null, this.destinations);
     document.querySelector('#selection-text').textContent = this.selected
-      ? `${this.selected} · ${pieceName(board[this.selected])}` : 'Selecciona una casilla para inspeccionarla.';
+      ? `${this.selected} · ${pieceName(board[this.selected])}` : 'Arrastra una pieza o selecciona origen y destino.';
     document.querySelector('#board-title').textContent = this.game.id ? 'Partida cargada' : 'Posición inicial';
     document.querySelector('#session-badge').textContent = this.game.id ? 'GUARDADA EN MEMORIA' : 'VISTA PREVIA';
     document.querySelector('#active-game').hidden = !this.game.id;

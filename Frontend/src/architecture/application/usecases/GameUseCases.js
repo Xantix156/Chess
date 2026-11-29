@@ -20,9 +20,27 @@ export class GameUseCases {
     return this.execute(() => this.service.update(id.trim(), fen.trim()));
   }
 
+  async move(id, from, to) {
+    if (!id?.trim()) return this.failure('Primero crea o abre una partida.');
+    if (!/^[a-h][1-8]$/.test(from || '') || !/^[a-h][1-8]$/.test(to || '') || from === to) {
+      return this.failure('Selecciona una casilla de origen y otra de destino.');
+    }
+    return this.execute(() => this.service.move(id.trim(), from, to));
+  }
+
   async execute(operation) {
     try { return { game: await operation(), error: null }; }
     catch (error) { return { game: null, error: { code: error.code || 'UNKNOWN_ERROR', message: error.message } }; }
+  }
+
+  async legalMoves(id, from) {
+    if (!id?.trim() || !/^[a-h][1-8]$/.test(from || '')) {
+      return { destinations: [], error: { code: 'INVALID_INPUT', message: 'Selecciona una pieza de una partida.' } };
+    }
+    try { return { destinations: await this.service.legalMoves(id.trim(), from), error: null }; }
+    catch (error) {
+      return { destinations: [], error: { code: error.code || 'UNKNOWN_ERROR', message: error.message } };
+    }
   }
 
   failure(message) { return { game: null, error: { code: 'INVALID_INPUT', message } }; }

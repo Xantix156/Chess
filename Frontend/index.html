@@ -25,7 +25,7 @@
         <div class="player-strip"><span class="player-token dark-token" aria-hidden="true">♚</span><div><strong id="top-color">Negras</strong><small id="top-count">16 piezas</small></div><span class="turn-marker" id="top-turn" hidden>Al turno <i></i></span></div>
         <div class="board-shell"><div id="chessboard" class="chessboard" role="group" aria-label="Tablero de ajedrez, blancas abajo"></div></div>
         <div class="player-strip bottom-player"><span class="player-token light-token" aria-hidden="true">♚</span><div><strong id="bottom-color">Blancas</strong><small id="bottom-count">16 piezas</small></div><span class="turn-marker" id="bottom-turn">Al turno <i></i></span></div>
-        <div class="board-footer"><span id="selection-text">Selecciona una casilla para inspeccionarla.</span><span id="session-badge" class="session-badge">VISTA PREVIA</span></div>
+        <div class="board-footer"><span id="selection-text">Arrastra una pieza o selecciona origen y destino.</span><span id="session-badge" class="session-badge">VISTA PREVIA</span></div>
       </section>
       <aside class="side-panel" aria-label="Controles de partida">
         <section class="session-card">
@@ -38,12 +38,12 @@
         </section>
         <section class="position-card" aria-labelledby="position-heading"><div class="section-heading"><h2 id="position-heading">Editor de posición</h2><span class="format-tag">FEN</span></div><p>Carga una posición completa en la partida actual.</p>
           <form id="update-form"><label for="fen-input">Notación de la posición</label><textarea id="fen-input" name="fen" rows="3" spellcheck="false" required aria-describedby="fen-help"></textarea><div class="preset-row"><span>Probar con</span><button id="initial-preset" type="button">Inicial</button><button id="example-preset" type="button">Ejemplo</button></div><button class="secondary-button save-button" type="submit" data-needs-game disabled>Guardar posición <span aria-hidden="true">→</span></button></form>
-          <p id="fen-help" class="fine-print">La posición se reemplaza al guardar. La validación de movimientos estará disponible más adelante.</p>
+          <p id="fen-help" class="fine-print">Guardar FEN reemplaza la posición. Para jugar, arrastra una pieza o selecciona origen y destino en el tablero. Enroque, captura al paso y promoción siguen pendientes.</p>
         </section>
       </aside>
       <section class="state-strip" aria-label="Estado de la posición"><div><span class="tiny-label">TURNO ACTUAL</span><strong id="state-turn">Blancas <span aria-hidden="true">○</span></strong></div><div><span class="tiny-label">NÚMERO DE JUGADA</span><strong id="state-move">01</strong></div><div><span class="tiny-label">PIEZAS EN JUEGO</span><strong id="state-pieces">32 <small>/ 32</small></strong></div></section>
     </div>
-    <section id="about" class="about"><span class="about-symbol" aria-hidden="true">♘</span><div><h2>Un tablero para explorar.</h2><p>Crea una partida desde el editor, comparte su enlace o abre un ID existente. Esta primera versión permite cargar posiciones; el juego por movimientos y las salas llegarán después.</p></div><span class="memory-note">Guardado temporal<br><strong>Los datos se borran al reiniciar el servidor.</strong></span></section>
+    <section id="about" class="about"><span class="about-symbol" aria-hidden="true">♘</span><div><h2>Un tablero para explorar.</h2><p>Crea o abre una partida y mueve arrastrando una pieza o seleccionando origen y destino. Se comprueban turnos, capturas y seguridad del rey. Las jugadas especiales y las salas llegarán después.</p></div><span class="memory-note">Guardado temporal<br><strong>Los datos se borran al reiniciar el servidor.</strong></span></section>
   </main>
   <footer class="site-footer"><span>chess. <span>Un espacio para pensar.</span></span><span>HECHO PARA DISFRUTAR DEL TABLERO</span></footer>
 </body>
