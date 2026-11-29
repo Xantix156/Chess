@@ -68,7 +68,7 @@ public class Board {
         return pieceAt(Square.at(square));
     }
 
-    private Piece pieceAt(Square square) {
+    public Piece pieceAt(Square square) {
         return pieces.get(square);
     }
 }

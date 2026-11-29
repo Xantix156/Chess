@@ -1,0 +1,39 @@
+package software.ulpgc.chess.infrastructure.adapters;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.Strictness;
+import io.javalin.Javalin;
+import software.ulpgc.chess.architecture.application.usecases.CreateGameUseCase;
+import software.ulpgc.chess.architecture.application.usecases.GetGameUseCase;
+
+public class GameHttpServer implements AutoCloseable {
+    private final Javalin application;
+
+    public GameHttpServer(CreateGameUseCase createGame, GetGameUseCase getGame) {
+        GameJson json = new GameJson(new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create());
+        GameHttpController controller = new GameHttpController(createGame, getGame, json);
+        application = Javalin.create(config -> {
+            config.routes.post("/games", controller::create);
+            config.routes.get("/games/{id}", controller::get);
+            config.routes.exception(Exception.class, (exception, context) -> {
+                System.getLogger(GameHttpServer.class.getName()).log(System.Logger.Level.ERROR,
+                        "Unexpected HTTP error", exception);
+                controller.internalError(context);
+            });
+        });
+    }
+
+    public GameHttpServer start(String host, int port) {
+        application.start(host, port);
+        return this;
+    }
+
+    public int port() {
+        return application.port();
+    }
+
+    @Override
+    public void close() {
+        application.stop();
+    }
+}
