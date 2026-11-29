@@ -1,4 +1,4 @@
-package software.ulpgc.chess.domain.model;
+package software.ulpgc.chess.architecture.application.model;
 
 import java.util.Arrays;
 import java.util.Locale;

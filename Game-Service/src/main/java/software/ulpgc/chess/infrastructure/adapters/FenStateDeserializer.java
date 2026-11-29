@@ -1,9 +1,9 @@
-package software.ulpgc.chess.adapters;
+package software.ulpgc.chess.infrastructure.adapters;
 
-import software.ulpgc.chess.domain.model.Color;
-import software.ulpgc.chess.domain.model.Square;
-import software.ulpgc.chess.domain.model.State;
-import software.ulpgc.chess.ports.StateDeserializer;
+import software.ulpgc.chess.architecture.application.model.Color;
+import software.ulpgc.chess.architecture.application.model.Square;
+import software.ulpgc.chess.architecture.application.model.State;
+import software.ulpgc.chess.architecture.application.ports.StateDeserializer;
 
 public class FenStateDeserializer implements StateDeserializer {
 

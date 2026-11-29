@@ -1,7 +1,7 @@
-package software.ulpgc.chess.domain.model;
+package software.ulpgc.chess.architecture.application.model;
 
-import static software.ulpgc.chess.domain.model.Color.Black;
-import static software.ulpgc.chess.domain.model.Color.White;
+import static software.ulpgc.chess.architecture.application.model.Color.Black;
+import static software.ulpgc.chess.architecture.application.model.Color.White;
 
 public enum Piece {
     WhitePawn,
