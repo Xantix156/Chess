@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183d32">
+  <title>Chess · Tu espacio de ajedrez</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Chess, inicio"><span class="brand-mark" aria-hidden="true">♞</span><span>chess<span class="brand-dot">.</span></span></a>
+    <nav aria-label="Principal"><a class="active" href="#workspace">Tablero</a><a href="#about">Cómo funciona <span aria-hidden="true">↗</span></a></nav>
+    <span class="edition">EL ARTE DE PENSAR UN PASO MÁS</span>
+  </header>
+  <main id="workspace">
+    <section class="intro" aria-labelledby="page-title">
+      <div><p class="eyebrow"><span></span> TU ESPACIO DE AJEDREZ</p><h1 id="page-title">Cada posición, un nuevo comienzo.</h1><p class="lead">Crea una partida, recupera tu tablero y explora nuevas posiciones.</p></div>
+      <span class="prototype-label">PRIMERA EDICIÓN <span>01</span></span>
+    </section>
+    <div class="workspace-grid">
+      <section class="board-panel" aria-label="Tablero de la partida">
+        <div class="board-toolbar"><div><span class="tiny-label">EN EL TABLERO</span><h2 id="board-title">Posición inicial</h2></div><button class="icon-button" id="flip-board" type="button" aria-label="Girar tablero"><span aria-hidden="true">⇅</span> Girar tablero</button></div>
+        <div class="player-strip"><span class="player-token dark-token" aria-hidden="true">♚</span><div><strong id="top-color">Negras</strong><small id="top-count">16 piezas</small></div><span class="turn-marker" id="top-turn" hidden>Al turno <i></i></span></div>
+        <div class="board-shell"><div id="chessboard" class="chessboard" role="group" aria-label="Tablero de ajedrez, blancas abajo"></div></div>
+        <div class="player-strip bottom-player"><span class="player-token light-token" aria-hidden="true">♚</span><div><strong id="bottom-color">Blancas</strong><small id="bottom-count">16 piezas</small></div><span class="turn-marker" id="bottom-turn">Al turno <i></i></span></div>
+        <div class="board-footer"><span id="selection-text">Selecciona una casilla para inspeccionarla.</span><span id="session-badge" class="session-badge">VISTA PREVIA</span></div>
+      </section>
+      <aside class="side-panel" aria-label="Controles de partida">
+        <section class="session-card">
+          <p class="eyebrow">EMPIEZA AQUÍ</p><h2>Tu siguiente partida.</h2><p>Guarda la posición del editor y obtén un ID para volver a ella.</p>
+          <button id="create-game" class="primary-button" type="button"><span aria-hidden="true">＋</span> Crear partida</button>
+          <div class="divider"><span>o recupera una partida</span></div>
+          <form id="load-form"><label for="game-id">ID de la partida</label><div class="input-row"><input id="game-id" name="id" placeholder="Pega aquí el identificador" autocomplete="off" required><button class="secondary-button" type="submit">Abrir <span aria-hidden="true">↗</span></button></div></form>
+          <div class="active-game" id="active-game" hidden><span class="tiny-label">PARTIDA ACTUAL</span><code id="current-id"></code><div class="small-actions"><button id="copy-link" type="button">Copiar enlace ↗</button><button id="refresh-game" type="button" data-needs-game>Recargar ↻</button></div></div>
+          <p id="feedback" class="feedback" role="status" aria-live="polite">El tablero es una vista previa. Crea o abre una partida para guardar cambios.</p>
+        </section>
+        <section class="position-card" aria-labelledby="position-heading"><div class="section-heading"><h2 id="position-heading">Editor de posición</h2><span class="format-tag">FEN</span></div><p>Carga una posición completa en la partida actual.</p>
+          <form id="update-form"><label for="fen-input">Notación de la posición</label><textarea id="fen-input" name="fen" rows="3" spellcheck="false" required aria-describedby="fen-help"></textarea><div class="preset-row"><span>Probar con</span><button id="initial-preset" type="button">Inicial</button><button id="example-preset" type="button">Ejemplo</button></div><button class="secondary-button save-button" type="submit" data-needs-game disabled>Guardar posición <span aria-hidden="true">→</span></button></form>
+          <p id="fen-help" class="fine-print">La posición se reemplaza al guardar. La validación de movimientos estará disponible más adelante.</p>
+        </section>
+      </aside>
+      <section class="state-strip" aria-label="Estado de la posición"><div><span class="tiny-label">TURNO ACTUAL</span><strong id="state-turn">Blancas <span aria-hidden="true">○</span></strong></div><div><span class="tiny-label">NÚMERO DE JUGADA</span><strong id="state-move">01</strong></div><div><span class="tiny-label">PIEZAS EN JUEGO</span><strong id="state-pieces">32 <small>/ 32</small></strong></div></section>
+    </div>
+    <section id="about" class="about"><span class="about-symbol" aria-hidden="true">♘</span><div><h2>Un tablero para explorar.</h2><p>Crea una partida desde el editor, comparte su enlace o abre un ID existente. Esta primera versión permite cargar posiciones; el juego por movimientos y las salas llegarán después.</p></div><span class="memory-note">Guardado temporal<br><strong>Los datos se borran al reiniciar el servidor.</strong></span></section>
+  </main>
+  <footer class="site-footer"><span>chess. <span>Un espacio para pensar.</span></span><span>HECHO PARA DISFRUTAR DEL TABLERO</span></footer>
+</body>
+</html>

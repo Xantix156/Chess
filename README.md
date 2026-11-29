@@ -3,6 +3,8 @@
 Proyecto de salas de ajedrez organizado por servicios Maven. El proyecto raiz
 agrega los modulos y centraliza la version de Java y de las dependencias.
 Actualmente contiene el modulo `Game-Service`.
+El frontend es una aplicacion independiente en `Frontend`, con HTML, CSS y
+modulos JavaScript, sin frameworks ni dependencias npm.
 
 ## Estructura de Game Service
 
@@ -36,6 +38,7 @@ Game-Service/
         usecases/
           CreateGameUseCase.java
           GetGameUseCase.java
+          UpdateGameUseCase.java
           package-info.java
     infrastructure/
       adapters/
@@ -59,13 +62,14 @@ Game-Service/
 - `architecture.application.usecases`: coordinacion de cada operacion mediante
   el dominio y los puertos, y gestion de sus errores recuperables.
   `CreateGameUseCase` interpreta una posicion, obtiene un identificador y guarda
-  la partida. `GetGameUseCase` busca por identificador. Ambos devuelven un
+  la partida. `GetGameUseCase` busca por identificador y `UpdateGameUseCase`
+  reemplaza la posicion de una partida existente conservando su ID. Devuelven un
   `GameResult` con la partida o un `GameError`, sin codigos HTTP.
 - `infrastructure.adapters`: lectores FEN, repositorio concurrente en memoria,
   generacion de identificadores UUID, DTO y conversion JSON con Gson, y servidor
   y controladores HTTP con Javalin.
 - `Main`: punto de entrada que construye e inyecta los adaptadores y arranca el
-  servidor. Los dos casos de uso comparten la misma instancia del repositorio.
+  servidor. Los tres casos de uso comparten la misma instancia del repositorio.
 
 Todo `architecture.application` es el nucleo: solo usa sus propios tipos y la
 biblioteca estandar de Java. No debe depender de Javalin, Gson, persistencia,
@@ -117,6 +121,90 @@ mvn -pl Game-Service compile exec:exec
 
 En IntelliJ IDEA, importar o recargar el `pom.xml` raiz y seleccionar JDK 25.
 
+## Frontend
+
+Requisito adicional: Node.js 20 o posterior. En una segunda terminal, desde la
+raiz del repositorio:
+
+```shell
+node Frontend/server.mjs
+```
+
+Abrir `http://127.0.0.1:5173`. El backend debe seguir ejecutandose en la otra
+terminal. La raiz del backend (`7070/`) no sirve esta interfaz.
+
+El frontend incluye un tablero de 64 casillas, inspeccion de piezas, giro de
+orientacion, creacion de partidas desde FEN, consulta por ID, enlace compartible,
+recarga manual y editor para guardar una nueva posicion mediante PUT. Los
+botones Inicial y Ejemplo solo preparan el editor: es necesario crear una
+partida o pulsar Guardar posicion para aplicar el contenido al servidor.
+
+Las casillas todavia no permiten realizar movimientos: la interaccion actual
+es inspeccionar y cargar posiciones completas. Al abrir la pagina sin ID se
+muestra una vista previa local; no se crea una partida automaticamente.
+
+### Arquitectura hexagonal ligera
+
+```text
+Frontend/
+  index.html
+  styles.css
+  server.mjs
+  src/
+    main.js
+    architecture/application/
+      model/position.js
+      ports/GameService.js
+      usecases/GameUseCases.js
+    infrastructure/adapters/
+      HttpGameService.js
+      ui/BoardView.js
+      ui/GameView.js
+  test/
+    application.test.js
+    server.test.js
+```
+
+La UI es un adaptador de entrada: llama a los casos de uso, sin construir
+peticiones HTTP. Los casos de uso dependen del puerto `GameService`, que se
+inyecta por constructor. `HttpGameService` implementa el puerto con `fetch` y
+puede sustituirse por un doble de prueba. `positionToFen` pertenece al modelo,
+sin dependencias de DOM ni red. `src/main.js` compone la aplicacion.
+
+`server.mjs` sirve los archivos estaticos y reenvia `/api/games` al backend.
+Este proxy mantiene el mismo origen para las llamadas del navegador sin
+acoplar los casos de uso al servidor. Se limita al backend configurado.
+
+```mermaid
+flowchart LR
+    UI[Frontend: UI del tablero] --> UC[Casos de uso frontend]
+    UC --> PORT[Puerto GameService]
+    PORT --> HTTP[Adaptador HTTP]
+    HTTP -->|HTTP JSON /api/games| PROXY[Servidor frontend: 5173]
+    PROXY -->|HTTP JSON /games| API[Game Service: 7070]
+    API --> MEMORY[(Repositorio en memoria)]
+```
+
+Variables de entorno del frontend:
+
+| Variable | Valor predeterminado | Funcion |
+| --- | --- | --- |
+| `FRONTEND_HOST` | `127.0.0.1` | Direccion de escucha del frontend. |
+| `FRONTEND_PORT` | `5173` | Puerto del frontend. |
+| `GAME_API_URL` | `http://127.0.0.1:7070` | Backend al que reenvia el proxy. |
+
+Por ejemplo, si el backend usa 8080, configurar `GAME_API_URL` en la terminal
+del frontend antes de arrancarlo:
+
+```powershell
+$env:GAME_API_URL = "http://127.0.0.1:8080"
+node Frontend/server.mjs
+```
+
+El ID se incorpora al enlace `/?game={id}`. Otro navegador puede recuperar la
+partida con ese enlace mientras el mismo backend conserve sus datos. La
+sincronizacion es manual mediante Recargar; todavia no hay salas ni WebSocket.
+
 ## Lectura FEN
 
 Los adaptadores reciben el FEN completo. `FenBoardDeserializer` interpreta el
@@ -138,7 +226,7 @@ Game game = new Game("game-1", position);
 
 ## Estado del proyecto
 
-Game Service permite crear y consultar partidas por HTTP. Usa Javalin para el
+Game Service permite crear, consultar y actualizar partidas por HTTP. Usa Javalin para el
 transporte y Gson de forma explicita para los JSON, sin necesitar Jackson.
 `GameRepository` y `GameIdGenerator` son puertos: los casos de uso no conocen
 ni el mapa en memoria ni UUID. JUnit solo se utiliza en las pruebas.
@@ -170,6 +258,19 @@ Respuesta: `201 Created`, con un identificador UUID generado por el servidor:
 ```
 
 La cabecera `Location` contiene `/games/{id}`.
+
+### Actualizar partida
+
+`PUT /games/{id}`, con `Content-Type: application/json`, recibe el mismo cuerpo
+con `fen` que el POST. Devuelve `200 OK` con la partida completa en el formato
+del GET. Conserva el identificador y reemplaza tablero y estado, sin crear una
+partida si el ID no existe. Si la lectura de la nueva posicion falla, no se
+sobrescribe la posicion anterior. Repetir la misma peticion produce la misma
+posicion; no se aplica como un movimiento ni incrementa contadores.
+
+Se usa para cargar o reproducir posiciones, no para validar jugadas. Las
+actualizaciones concurrentes no tienen control de version: prevalece la
+ultima escritura.
 
 ### Consultar partida
 
@@ -211,7 +312,7 @@ DTO del adaptador `GameJson`, sin serializar directamente el mapa de `Board`.
 | 400 | `INVALID_REQUEST` | JSON mal formado o con una estructura incompatible. |
 | 400 | `INVALID_POSITION` | FEN ausente, vacio o que el lector no puede interpretar. |
 | 404 | `GAME_NOT_FOUND` | No existe la partida solicitada. |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | El POST no tiene tipo `application/json`. |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | El POST o PUT no tiene tipo `application/json`. |
 | 500 | `INTERNAL_ERROR` | Fallo interno, por ejemplo al guardar o buscar. |
 
 Ejemplo:
@@ -238,6 +339,25 @@ Las pruebas automatizadas se ejecutan con `mvn verify`. Incluyen:
 - Peticiones HTTP reales contra Javalin en un puerto local asignado por el
   sistema: creacion, cabecera Location, consulta de las 32 piezas y el estado.
 - Independencia entre partidas y respuestas 400, 404 y 415.
+- Actualizacion y consulta posterior, conservacion del ID, repeticion de PUT,
+  partida inexistente y preservacion de la posicion anterior ante errores.
+
+Para las pruebas del frontend:
+
+```shell
+cd Frontend
+node --test
+```
+
+Incluyen conversion a FEN, casos de uso con servicio simulado, peticiones del
+adaptador HTTP, archivos estaticos y proxy. Ambas suites abren puertos locales
+temporales y cierran sus servidores al terminar.
+
+Comprobacion manual en el navegador: crear partida, elegir Ejemplo, guardar
+posicion, recargar la pagina, abrir por ID y probar un FEN no interpretable.
+Se ha comprobado este flujo con el backend real, giro e inspeccion de casillas,
+sin errores de consola, y vistas de escritorio y movil sin desbordamiento
+horizontal. Los servidores de esa comprobacion se cerraron al terminar.
 
 El nucleo tambien se ha compilado por separado con classpath vacio: solo
 depende de la biblioteca estandar de Java (`java.base`).

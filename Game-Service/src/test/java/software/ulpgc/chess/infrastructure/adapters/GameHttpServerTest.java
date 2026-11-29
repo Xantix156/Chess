@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import software.ulpgc.chess.architecture.application.usecases.CreateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetGameUseCase;
+import software.ulpgc.chess.architecture.application.usecases.UpdateGameUseCase;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -30,7 +31,8 @@ class GameHttpServerTest {
         var repository = new InMemoryGameRepository();
         var deserializer = new FenPositionDeserializer(new FenBoardDeserializer(), new FenStateDeserializer());
         var create = new CreateGameUseCase(repository, deserializer, new UuidGameIdGenerator());
-        server = new GameHttpServer(create, new GetGameUseCase(repository)).start("127.0.0.1", 0);
+        server = new GameHttpServer(create, new GetGameUseCase(repository),
+                new UpdateGameUseCase(repository, deserializer)).start("127.0.0.1", 0);
         baseUrl = "http://127.0.0.1:" + server.port();
     }
 
@@ -121,6 +123,38 @@ class GameHttpServerTest {
         var response = post(INITIAL_FEN, "text/plain");
         assertEquals(415, response.statusCode());
         assertEquals("UNSUPPORTED_MEDIA_TYPE", json(response).get("error").getAsString());
+    }
+
+    @Test
+    void updatesAndRetrievesTheSameGameWithoutChangingOtherGames() throws Exception {
+        String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        String otherId = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        String body = "{\"fen\":\"7k/8/8/3p4/4P3/8/8/K7 b - - 0 12\"}";
+        var updated = put(id, body, "application/json");
+        assertEquals(200, updated.statusCode());
+        assertEquals(id, json(updated).get("id").getAsString());
+        assertEquals(json(updated), json(get("/games/" + id)));
+        assertEquals(4, json(updated).getAsJsonObject("position").getAsJsonObject("board").size());
+        assertEquals("Black", json(updated).getAsJsonObject("position").getAsJsonObject("state").get("turn").getAsString());
+        assertEquals(json(updated), json(put(id, body, "application/json")));
+        assertEquals(32, json(get("/games/" + otherId)).getAsJsonObject("position").getAsJsonObject("board").size());
+    }
+
+    @Test
+    void failedUpdatePreservesThePreviousPosition() throws Exception {
+        String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        for (String body : new String[]{"{}", "{\"fen\":\"invalid\"}", "{"}) {
+            assertEquals(400, put(id, body, "application/json").statusCode());
+        }
+        assertEquals(415, put(id, "text", "text/plain").statusCode());
+        assertEquals(404, put("missing", "{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json").statusCode());
+        assertEquals(32, json(get("/games/" + id)).getAsJsonObject("position").getAsJsonObject("board").size());
+    }
+
+    private HttpResponse<String> put(String id, String body, String contentType) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/games/" + id))
+                .timeout(Duration.ofSeconds(5)).header("Content-Type", contentType)
+                .PUT(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> post(String body, String contentType) throws Exception {

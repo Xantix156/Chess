@@ -6,15 +6,19 @@ import software.ulpgc.chess.architecture.application.model.GameError;
 import software.ulpgc.chess.architecture.application.model.GameResult;
 import software.ulpgc.chess.architecture.application.usecases.CreateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetGameUseCase;
+import software.ulpgc.chess.architecture.application.usecases.UpdateGameUseCase;
 
 public class GameHttpController {
     private final CreateGameUseCase createGame;
     private final GetGameUseCase getGame;
+    private final UpdateGameUseCase updateGame;
     private final GameJson json;
 
-    public GameHttpController(CreateGameUseCase createGame, GetGameUseCase getGame, GameJson json) {
+    public GameHttpController(CreateGameUseCase createGame, GetGameUseCase getGame,
+                              UpdateGameUseCase updateGame, GameJson json) {
         this.createGame = createGame;
         this.getGame = getGame;
+        this.updateGame = updateGame;
         this.json = json;
     }
 
@@ -43,6 +47,26 @@ public class GameHttpController {
 
     public void get(Context context) {
         GameResult result = getGame.execute(context.pathParam("id"));
+        if (!result.succeeded()) {
+            failure(context, result.error());
+            return;
+        }
+        respond(context, 200, json.game(result.game()));
+    }
+
+    public void update(Context context) {
+        if (!context.isJson()) {
+            respond(context, 415, json.error("UNSUPPORTED_MEDIA_TYPE", "Se requiere application/json"));
+            return;
+        }
+        String fen;
+        try {
+            fen = json.fen(context.body());
+        } catch (JsonParseException exception) {
+            respond(context, 400, json.error("INVALID_REQUEST", "El cuerpo debe ser un objeto JSON valido"));
+            return;
+        }
+        GameResult result = updateGame.execute(context.pathParam("id"), fen);
         if (!result.succeeded()) {
             failure(context, result.error());
             return;
