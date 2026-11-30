@@ -5,5 +5,6 @@ public enum GameError {
     GAME_NOT_FOUND,
     INVALID_MOVE,
     WRONG_TURN,
+    GAME_FINISHED,
     INTERNAL_ERROR
 }

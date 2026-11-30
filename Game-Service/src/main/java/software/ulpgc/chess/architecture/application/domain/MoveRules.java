@@ -4,6 +4,8 @@ import software.ulpgc.chess.architecture.application.model.Board;
 import software.ulpgc.chess.architecture.application.model.Color;
 import software.ulpgc.chess.architecture.application.model.File;
 import software.ulpgc.chess.architecture.application.model.GameError;
+import software.ulpgc.chess.architecture.application.model.GameOutcome;
+import software.ulpgc.chess.architecture.application.model.GameStatus;
 import software.ulpgc.chess.architecture.application.model.Move;
 import software.ulpgc.chess.architecture.application.model.Piece;
 import software.ulpgc.chess.architecture.application.model.Position;
@@ -16,6 +18,27 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MoveRules {
+    public GameOutcome evaluate(Position position) {
+        Board board = position.board();
+        if (kingSquare(board, Color.White) == null || kingSquare(board, Color.Black) == null) {
+            return new GameOutcome(GameStatus.UNPLAYABLE, null, null);
+        }
+        Color turn = position.state().turn();
+        Square king = kingSquare(board, turn);
+        boolean check = isAttacked(board, king, opposite(turn));
+        for (File file : File.values()) {
+            for (Rank rank : Rank.values()) {
+                Square from = new Square(file, rank);
+                Piece piece = board.pieceAt(from);
+                if (piece != null && piece.color() == turn && !legalDestinations(position, from).isEmpty()) {
+                    return new GameOutcome(check ? GameStatus.CHECK : GameStatus.IN_PROGRESS, null, check ? king : null);
+                }
+            }
+        }
+        return new GameOutcome(check ? GameStatus.CHECKMATE : GameStatus.STALEMATE,
+                check ? opposite(turn) : null, check ? king : null);
+    }
+
     public List<Square> legalDestinations(Position position, Square from) {
         if (!valid(from) || position.board().pieceAt(from) == null) {
             throw new InvalidMoveException(GameError.INVALID_MOVE);

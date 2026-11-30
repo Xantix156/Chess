@@ -80,6 +80,11 @@ class GameUseCasesTest {
             public Optional<Game> findById(String id) {
                 throw new IllegalStateException("storage unavailable");
             }
+
+            @Override
+            public Optional<Game> update(String id, java.util.function.UnaryOperator<Game> change) {
+                throw new IllegalStateException("storage unavailable");
+            }
         };
 
         var create = new CreateGameUseCase(broken, input -> position, () -> "game-1");
@@ -98,6 +103,11 @@ class GameUseCasesTest {
         @Override
         public Optional<Game> findById(String id) {
             return Optional.ofNullable(games.get(id));
+        }
+
+        @Override
+        public Optional<Game> update(String id, java.util.function.UnaryOperator<Game> change) {
+            return findById(id).map(current -> { Game next = change.apply(current); save(next); return next; });
         }
     }
 }

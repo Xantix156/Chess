@@ -2,6 +2,10 @@ export const INITIAL_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -
 export const EXAMPLE_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
 export const FILES = 'abcdefgh';
 
+export function isGameFinished(game) {
+  return game.outcome?.status === 'CHECKMATE' || game.outcome?.status === 'STALEMATE';
+}
+
 const SYMBOLS = {
   WhitePawn: 'P', WhiteRook: 'R', WhiteKnight: 'N', WhiteBishop: 'B', WhiteQueen: 'Q', WhiteKing: 'K',
   BlackPawn: 'p', BlackRook: 'r', BlackKnight: 'n', BlackBishop: 'b', BlackQueen: 'q', BlackKing: 'k',

@@ -22,6 +22,10 @@
     <div class="workspace-grid">
       <section class="board-panel" aria-label="Tablero de la partida">
         <div class="board-toolbar"><div><span class="tiny-label">EN EL TABLERO</span><h2 id="board-title">Posición inicial</h2></div><button class="icon-button" id="flip-board" type="button" aria-label="Girar tablero"><span aria-hidden="true">⇅</span> Girar tablero</button></div>
+        <div id="game-notice" class="game-notice" role="status" aria-live="polite" aria-atomic="true" hidden>
+          <span id="notice-icon" class="notice-icon" aria-hidden="true"></span>
+          <div><p id="notice-label" class="notice-label"></p><h3 id="notice-title"></h3><p id="notice-description" class="notice-description"></p></div>
+        </div>
         <div class="player-strip"><span class="player-token dark-token" aria-hidden="true">♚</span><div><strong id="top-color">Negras</strong><small id="top-count">16 piezas</small></div><span class="turn-marker" id="top-turn" hidden>Al turno <i></i></span></div>
         <div class="board-shell"><div id="chessboard" class="chessboard" role="group" aria-label="Tablero de ajedrez, blancas abajo"></div></div>
         <div class="player-strip bottom-player"><span class="player-token light-token" aria-hidden="true">♚</span><div><strong id="bottom-color">Blancas</strong><small id="bottom-count">16 piezas</small></div><span class="turn-marker" id="bottom-turn">Al turno <i></i></span></div>
@@ -41,7 +45,7 @@
           <p id="fen-help" class="fine-print">Guardar FEN reemplaza la posición. Para jugar, arrastra una pieza o selecciona origen y destino. Enroca moviendo el rey dos casillas y elige una pieza al promocionar.</p>
         </section>
       </aside>
-      <section class="state-strip" aria-label="Estado de la posición"><div><span class="tiny-label">TURNO ACTUAL</span><strong id="state-turn">Blancas <span aria-hidden="true">○</span></strong></div><div><span class="tiny-label">NÚMERO DE JUGADA</span><strong id="state-move">01</strong></div><div><span class="tiny-label">PIEZAS EN JUEGO</span><strong id="state-pieces">32 <small>/ 32</small></strong></div></section>
+      <section class="state-strip" aria-label="Estado de la posición"><div><span class="tiny-label" id="state-turn-label">TURNO ACTUAL</span><strong id="state-turn">Blancas <span aria-hidden="true">○</span></strong></div><div><span class="tiny-label">NÚMERO DE JUGADA</span><strong id="state-move">01</strong></div><div><span class="tiny-label">PIEZAS EN JUEGO</span><strong id="state-pieces">32 <small>/ 32</small></strong></div></section>
     </div>
     <section id="about" class="about"><span class="about-symbol" aria-hidden="true">♘</span><div><h2>Un tablero para explorar.</h2><p>Crea o abre una partida y mueve arrastrando una pieza o seleccionando origen y destino. Se comprueban turnos, capturas y seguridad del rey, incluidos enroque, captura al paso y promoción. Las salas llegarán después.</p></div><span class="memory-note">Guardado temporal<br><strong>Los datos se borran al reiniciar el servidor.</strong></span></section>
   </main>

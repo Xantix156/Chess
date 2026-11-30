@@ -9,6 +9,10 @@ import org.junit.jupiter.api.TestInstance;
 import software.ulpgc.chess.architecture.application.usecases.CreateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.UpdateGameUseCase;
+import software.ulpgc.chess.architecture.application.usecases.MakeMoveUseCase;
+import software.ulpgc.chess.architecture.application.usecases.GetLegalMovesUseCase;
+import software.ulpgc.chess.architecture.application.usecases.EvaluateGameUseCase;
+import software.ulpgc.chess.architecture.application.domain.MoveRules;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -32,7 +36,10 @@ class GameHttpServerTest {
         var deserializer = new FenPositionDeserializer(new FenBoardDeserializer(), new FenStateDeserializer());
         var create = new CreateGameUseCase(repository, deserializer, new UuidGameIdGenerator());
         server = new GameHttpServer(create, new GetGameUseCase(repository),
-                new UpdateGameUseCase(repository, deserializer)).start("127.0.0.1", 0);
+                new UpdateGameUseCase(repository, deserializer),
+                new MakeMoveUseCase(repository, new MoveRules()),
+                new GetLegalMovesUseCase(repository, new MoveRules()),
+                new EvaluateGameUseCase(new MoveRules())).start("127.0.0.1", 0);
         baseUrl = "http://127.0.0.1:" + server.port();
     }
 
@@ -149,6 +156,151 @@ class GameHttpServerTest {
         assertEquals(415, put(id, "text", "text/plain").statusCode());
         assertEquals(404, put("missing", "{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json").statusCode());
         assertEquals(32, json(get("/games/" + id)).getAsJsonObject("position").getAsJsonObject("board").size());
+    }
+
+    @Test
+    void playsMovesAndCapturesUpdatingBoardAndState() throws Exception {
+        String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        var white = move(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json");
+        assertEquals(200, white.statusCode());
+        var whitePosition = json(white).getAsJsonObject("position");
+        assertFalse(whitePosition.getAsJsonObject("board").has("e2"));
+        assertEquals("WhitePawn", whitePosition.getAsJsonObject("board").get("e4").getAsString());
+        assertEquals("Black", whitePosition.getAsJsonObject("state").get("turn").getAsString());
+        assertEquals("e3", whitePosition.getAsJsonObject("state").get("enPassantSquare").getAsString());
+        assertEquals(200, move(id, "{\"from\":\"d7\",\"to\":\"d5\"}", "application/json").statusCode());
+        var captured = move(id, "{\"from\":\"e4\",\"to\":\"d5\"}", "application/json");
+        assertEquals(200, captured.statusCode());
+        assertEquals(id, json(captured).get("id").getAsString());
+        var position = json(captured).getAsJsonObject("position");
+        assertEquals(31, position.getAsJsonObject("board").size());
+        assertEquals("WhitePawn", position.getAsJsonObject("board").get("d5").getAsString());
+        assertEquals(2, position.getAsJsonObject("state").get("fullmoveNumber").getAsInt());
+        assertEquals(0, position.getAsJsonObject("state").get("halfmoveClock").getAsInt());
+        assertTrue(position.getAsJsonObject("state").get("enPassantSquare").isJsonNull());
+        assertEquals(json(captured), json(get("/games/" + id)));
+    }
+
+    @Test
+    void rejectedMovesAndBadRequestsPreserveThePosition() throws Exception {
+        String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        var before = json(get("/games/" + id));
+        var wrongTurn = move(id, "{\"from\":\"e7\",\"to\":\"e5\"}", "application/json");
+        assertEquals(409, wrongTurn.statusCode());
+        assertEquals("WRONG_TURN", json(wrongTurn).get("error").getAsString());
+        for (String body : new String[]{"{}", "null", "{", "[]", "{\"from\":\"e2x\",\"to\":\"e4\"}",
+                "{\"from\":\"i2\",\"to\":\"e4\"}", "{\"from\":\"e2\",\"to\":\"e5\"}",
+                "{\"from\":\"a1\",\"to\":\"a3\"}"}) {
+            assertEquals(400, move(id, body, "application/json").statusCode(), body);
+            assertEquals(before, json(get("/games/" + id)));
+        }
+        assertEquals(415, move(id, "text", "text/plain").statusCode());
+        assertEquals(404, move("missing", "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json").statusCode());
+    }
+
+    @Test
+    void castlesOverHttpAndMovesBothPieces() throws Exception {
+        String id = json(post("{\"fen\":\"4k3/8/8/8/8/8/8/4K2R w K - 0 1\"}", "application/json")).get("id").getAsString();
+        var response = move(id, "{\"from\":\"e1\",\"to\":\"g1\"}", "application/json");
+        assertEquals(200, response.statusCode());
+        var board = json(response).getAsJsonObject("position").getAsJsonObject("board");
+        assertEquals("WhiteKing", board.get("g1").getAsString());
+        assertEquals("WhiteRook", board.get("f1").getAsString());
+        assertFalse(board.has("e1"));
+        assertFalse(board.has("h1"));
+        assertEquals(json(response), json(get("/games/" + id)));
+    }
+
+    @Test
+    void enPassantAndPromotionAreStoredAndInvalidChoicesAreRejected() throws Exception {
+        String id = json(post("{\"fen\":\"4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2\"}", "application/json")).get("id").getAsString();
+        var captured = move(id, "{\"from\":\"e5\",\"to\":\"d6\"}", "application/json");
+        assertEquals(200, captured.statusCode());
+        var board = json(captured).getAsJsonObject("position").getAsJsonObject("board");
+        assertEquals("WhitePawn", board.get("d6").getAsString());
+        assertFalse(board.has("d5"));
+        String promotionId = json(post("{\"fen\":\"4k3/1P6/8/8/8/8/8/4K3 w - - 0 1\"}", "application/json")).get("id").getAsString();
+        var before = json(get("/games/" + promotionId));
+        for (String invalid : new String[]{"King", "Pawn", "WhiteQueen", "unknown"}) {
+            assertEquals(400, move(promotionId, "{\"from\":\"b7\",\"to\":\"b8\",\"promotion\":\"" + invalid + "\"}", "application/json").statusCode());
+            assertEquals(before, json(get("/games/" + promotionId)));
+        }
+        var promoted = move(promotionId, "{\"from\":\"b7\",\"to\":\"b8\",\"promotion\":\"Knight\"}", "application/json");
+        assertEquals(200, promoted.statusCode());
+        assertEquals("WhiteKnight", json(promoted).getAsJsonObject("position").getAsJsonObject("board").get("b8").getAsString());
+        assertEquals(json(promoted), json(get("/games/" + promotionId)));
+    }
+
+    @Test
+    void legalDestinationsAreReadOnlyAndFollowTheCurrentTurn() throws Exception {
+        String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        var before = json(get("/games/" + id));
+        var response = get("/games/" + id + "/moves?from=e2");
+        assertEquals(200, response.statusCode());
+        assertEquals("e2", json(response).get("from").getAsString());
+        assertEquals(JsonParser.parseString("[\"e3\",\"e4\"]"), json(response).get("destinations"));
+        assertEquals(JsonParser.parseString("[]"), json(get("/games/" + id + "/moves?from=c1")).get("destinations"));
+        assertEquals(before, json(get("/games/" + id)));
+        assertEquals(409, get("/games/" + id + "/moves?from=e7").statusCode());
+        assertEquals(400, get("/games/" + id + "/moves?from=e3").statusCode());
+        assertEquals(400, get("/games/" + id + "/moves?from=z9").statusCode());
+        assertEquals(400, get("/games/" + id + "/moves").statusCode());
+        assertEquals(404, get("/games/missing/moves?from=e2").statusCode());
+        assertEquals(200, move(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json").statusCode());
+        assertEquals(409, get("/games/" + id + "/moves?from=d2").statusCode());
+        assertEquals(200, get("/games/" + id + "/moves?from=e7").statusCode());
+    }
+
+    @Test
+    void foolsMateEndsTheGameAndFurtherMovesAreRejectedWithoutChanges() throws Exception {
+        String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        for (String[] squares : new String[][]{{"f2", "f3"}, {"e7", "e5"}, {"g2", "g4"}, {"d8", "h4"}}) {
+            assertEquals(200, move(id, "{\"from\":\"" + squares[0] + "\",\"to\":\"" + squares[1] + "\"}", "application/json").statusCode());
+        }
+        var ended = json(get("/games/" + id));
+        var outcome = ended.getAsJsonObject("outcome");
+        assertEquals("CHECKMATE", outcome.get("status").getAsString());
+        assertEquals("Black", outcome.get("winner").getAsString());
+        assertEquals("e1", outcome.get("checkedKing").getAsString());
+        var rejected = move(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json");
+        assertEquals(409, rejected.statusCode());
+        assertEquals("GAME_FINISHED", json(rejected).get("error").getAsString());
+        assertEquals(ended, json(get("/games/" + id)));
+        assertEquals(JsonParser.parseString("[]"), json(get("/games/" + id + "/moves?from=e1")).get("destinations"));
+    }
+
+    @Test
+    void reportsCheckAndAllowsAnEscape() throws Exception {
+        String id = json(post("{\"fen\":\"k3r3/8/8/8/8/8/8/4K3 w - - 0 1\"}", "application/json")).get("id").getAsString();
+        var checked = json(get("/games/" + id)).getAsJsonObject("outcome");
+        assertEquals("CHECK", checked.get("status").getAsString());
+        assertEquals("e1", checked.get("checkedKing").getAsString());
+        assertTrue(checked.get("winner").isJsonNull());
+        var escaped = move(id, "{\"from\":\"e1\",\"to\":\"f1\"}", "application/json");
+        assertEquals(200, escaped.statusCode());
+        var outcome = json(escaped).getAsJsonObject("outcome");
+        assertEquals("IN_PROGRESS", outcome.get("status").getAsString());
+        assertTrue(outcome.get("checkedKing").isJsonNull());
+    }
+
+    @Test
+    void loadedStalemateIsADrawAndReplacingFenReevaluatesTheGame() throws Exception {
+        String id = json(post("{\"fen\":\"7k/5Q2/5K2/8/8/8/8/8 b - - 0 1\"}", "application/json")).get("id").getAsString();
+        var outcome = json(get("/games/" + id)).getAsJsonObject("outcome");
+        assertEquals("STALEMATE", outcome.get("status").getAsString());
+        assertTrue(outcome.get("winner").isJsonNull());
+        assertTrue(outcome.get("checkedKing").isJsonNull());
+        assertEquals(409, move(id, "{\"from\":\"h8\",\"to\":\"g8\"}", "application/json").statusCode());
+        var reset = put(id, "{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json");
+        assertEquals(200, reset.statusCode());
+        assertEquals("IN_PROGRESS", json(reset).getAsJsonObject("outcome").get("status").getAsString());
+        assertEquals(200, move(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json").statusCode());
+    }
+
+    private HttpResponse<String> move(String id, String body, String contentType) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/games/" + id + "/moves"))
+                .timeout(Duration.ofSeconds(5)).header("Content-Type", contentType)
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> put(String id, String body, String contentType) throws Exception {

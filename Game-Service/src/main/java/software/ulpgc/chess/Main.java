@@ -5,6 +5,7 @@ import software.ulpgc.chess.architecture.application.usecases.GetGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.UpdateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetLegalMovesUseCase;
+import software.ulpgc.chess.architecture.application.usecases.EvaluateGameUseCase;
 import software.ulpgc.chess.architecture.application.domain.MoveRules;
 import software.ulpgc.chess.infrastructure.adapters.FenBoardDeserializer;
 import software.ulpgc.chess.infrastructure.adapters.FenPositionDeserializer;
@@ -23,7 +24,8 @@ public class Main {
         var rules = new MoveRules();
         var makeMove = new MakeMoveUseCase(repository, rules);
         var getLegalMoves = new GetLegalMovesUseCase(repository, rules);
-        var server = new GameHttpServer(createGame, getGame, updateGame, makeMove, getLegalMoves);
+        var evaluateGame = new EvaluateGameUseCase(rules);
+        var server = new GameHttpServer(createGame, getGame, updateGame, makeMove, getLegalMoves, evaluateGame);
         String host = System.getenv().getOrDefault("GAME_SERVICE_HOST", "127.0.0.1");
         int port = Integer.parseInt(System.getenv().getOrDefault("GAME_SERVICE_PORT", "7070"));
         server.start(host, port);

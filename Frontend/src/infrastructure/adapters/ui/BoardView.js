@@ -122,7 +122,7 @@ export class BoardView {
     });
   }
 
-  render(board, flipped, selected, draggableColor = null, destinations = []) {
+  render(board, flipped, selected, draggableColor = null, destinations = [], checkedKing = null) {
     this.cancelDrag();
     const files = [...FILES];
     const ranks = [8, 7, 6, 5, 4, 3, 2, 1];
@@ -136,7 +136,8 @@ export class BoardView {
       button.type = 'button';
       button.className = `square ${(FILES.indexOf(file) + rank) % 2 ? 'dark' : 'light'}${selected === coordinate ? ' selected' : ''}`;
       button.dataset.square = coordinate;
-      button.setAttribute('aria-label', `${coordinate}: ${pieceName(piece)}`);
+      button.setAttribute('aria-label', `${coordinate}: ${pieceName(piece)}${coordinate === checkedKing ? ' · En jaque' : ''}`);
+      if (coordinate === checkedKing) button.classList.add('in-check');
       button.setAttribute('aria-pressed', String(selected === coordinate));
       if (draggableColor && piece?.startsWith(draggableColor)) button.classList.add('can-drag');
       if (piece) {

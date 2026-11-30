@@ -8,14 +8,15 @@ import software.ulpgc.chess.architecture.application.usecases.GetGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.UpdateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetLegalMovesUseCase;
+import software.ulpgc.chess.architecture.application.usecases.EvaluateGameUseCase;
 
 public class GameHttpServer implements AutoCloseable {
     private final Javalin application;
 
     public GameHttpServer(CreateGameUseCase createGame, GetGameUseCase getGame, UpdateGameUseCase updateGame,
-                          MakeMoveUseCase makeMove, GetLegalMovesUseCase getLegalMoves) {
+                          MakeMoveUseCase makeMove, GetLegalMovesUseCase getLegalMoves, EvaluateGameUseCase evaluateGame) {
         GameJson json = new GameJson(new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create());
-        GameHttpController controller = new GameHttpController(createGame, getGame, updateGame, makeMove, getLegalMoves, json);
+        GameHttpController controller = new GameHttpController(createGame, getGame, updateGame, makeMove, getLegalMoves, evaluateGame, json);
         application = Javalin.create(config -> {
             config.routes.post("/games", controller::create);
             config.routes.get("/games/{id}", controller::get);

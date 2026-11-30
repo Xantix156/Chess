@@ -22,10 +22,14 @@ Game-Service/
           Game.java
           GameError.java
           GameResult.java
+          GameStatus.java
+          GameOutcome.java
+          GameOutcomeResult.java
           LegalMovesResult.java
           Move.java
           Piece.java
           Position.java
+          Promotion.java
           Rank.java
           Square.java
           State.java
@@ -43,6 +47,7 @@ Game-Service/
           CreateGameUseCase.java
           GetGameUseCase.java
           GetLegalMovesUseCase.java
+          EvaluateGameUseCase.java
           UpdateGameUseCase.java
           MakeMoveUseCase.java
           package-info.java
@@ -75,11 +80,13 @@ Game-Service/
   mediante la operacion atomica `GameRepository.update`.
   `GetLegalMovesUseCase` consulta los destinos sin modificar la partida y
   devuelve un `LegalMovesResult`.
+  `EvaluateGameUseCase` obtiene el resultado de una posicion mediante el
+  dominio y captura errores de evaluacion. No guarda datos derivados.
 - `infrastructure.adapters`: lectores FEN, repositorio concurrente en memoria,
   generacion de identificadores UUID, DTO y conversion JSON con Gson, y servidor
   y controladores HTTP con Javalin.
 - `Main`: punto de entrada que construye e inyecta los adaptadores y arranca el
-  servidor. Los casos de uso comparten la misma instancia del repositorio.
+  servidor. Los casos que acceden a partidas comparten la misma instancia del repositorio.
 
 Todo `architecture.application` es el nucleo: solo usa sus propios tipos y la
 biblioteca estandar de Java. No debe depender de Javalin, Gson, persistencia,
@@ -148,6 +155,13 @@ orientacion, creacion de partidas desde FEN, consulta por ID, enlace compartible
 recarga manual y editor para guardar una nueva posicion mediante PUT. Los
 botones Inicial y Ejemplo solo preparan el editor: es necesario crear una
 partida o pulsar Guardar posicion para aplicar el contenido al servidor.
+
+La interfaz usa un tema oscuro con fondo azul noche, paneles azul marino,
+acciones cian y acentos violeta y fucsia. Los colores y superficies se
+centralizan en `Frontend/styles.css`. Conserva la navegacion y disposicion
+general, con adaptacion a escritorio, tablet y movil, foco visible de teclado
+y respeto a la preferencia de movimiento reducido. El menu de promocion
+comparte el mismo tema.
 
 Para mover, crear o abrir una partida y arrastrar una pieza del turno actual
 hasta su destino, o seleccionar origen y destino con dos clics o toques.
@@ -309,8 +323,8 @@ movimientos de esa partida.
 
 Es una consulta sin cambios en la partida. `GetLegalMovesUseCase` usa el puerto
 `GameRepository` y `MoveRules.legalDestinations`, que reutiliza las reglas de
-las jugadas: caminos, capturas, turno y seguridad del rey. Las jugadas especiales
-pendientes no se incluyen. Una pieza bloqueada devuelve una lista vacia.
+las jugadas: caminos, capturas, turno y seguridad del rey, incluidos enroque,
+captura al paso y promocion. Una pieza bloqueada devuelve una lista vacia.
 Origen ausente o invalido: `400`; pieza sin el turno: `409`; partida inexistente:
 `404`. Las pistas corresponden a la posicion consultada; al mover, el servidor
 vuelve a validar contra la posicion actual.
@@ -329,6 +343,24 @@ enviada por el navegador. Una peticion rechazada no modifica el tablero ni
 el estado. El POST no es idempotente: no debe reenviarse automaticamente tras
 una perdida de conexion sin consultar antes la partida.
 
+Para enrocar se indica el movimiento del rey, por ejemplo `e1` a `g1`:
+el servidor mueve tambien la torre. La captura al paso usa igualmente las
+casillas de origen y destino del peon y retira el peon rival de su casilla real.
+Para promocionar puede incluirse `promotion`:
+
+```json
+{"from":"b7","to":"b8","promotion":"Knight"}
+```
+
+Valores: `Queen`, `Rook`, `Bishop` o `Knight`. Si se omite al llegar a la
+ultima fila, se promociona a dama. Una eleccion invalida o indicar promocion
+en otro movimiento devuelve `400 INVALID_MOVE`. La interfaz permite elegir
+las cuatro piezas en un menu vertical junto a la casilla de coronacion,
+con figuras del color del peon. Se abre hacia el interior del tablero, tambien
+con la orientacion girada, y se recoloca al cambiar el tamano de ventana o
+desplazar la pagina. Puede cancelarse con la cruz, Escape o pulsando fuera del menu,
+sin modificar la partida. Funciona tanto con dos clics como al arrastrar.
+
 Reglas implementadas en `MoveRules`:
 
 - Origen ocupado, destino diferente, turno correcto y prohibicion de capturar
@@ -346,10 +378,17 @@ Reglas implementadas en `MoveRules`:
   en su esquina inicial. La casilla al paso se registra tras el avance doble
   de un peon y caduca en la siguiente jugada.
 
-Enroque, captura al paso y promocion estan pendientes y se rechazan con
-`UNSUPPORTED_MOVE`. Registrar sus datos en `State` no significa que esas
-jugadas esten disponibles. No se detectan jaque mate, ahogado ni tablas ni se
-genera una lista de destinos legales. Tampoco hay asignacion de colores a
+- Enroque corto y largo para ambos colores: exige derechos conservados,
+  rey y torre en sus casillas originales, camino libre y ninguna casilla
+  del recorrido del rey atacada. No se permite salir de jaque enrocando.
+- Captura al paso: requiere la casilla de estado vigente, la fila correcta
+  y un peon enemigo adyacente; tambien comprueba jaques descubiertos al retirarlo.
+- Promocion a dama, torre, alfil o caballo, tambien mediante captura.
+
+Reglas de referencia: [Leyes del Ajedrez de la FIDE, articulos 3.7 a 3.9 y 5.1 a 5.2](https://handbook.fide.com/chapter/E012023).
+Se detectan jaque, jaque mate y tablas por ahogado. No se detectan otras
+causas de tablas (repeticion, material insuficiente o regla de movimientos).
+Tampoco hay asignacion de colores a
 usuarios: cualquier cliente puede mover el color que tenga el turno.
 
 `InMemoryGameRepository.update` usa `ConcurrentHashMap.computeIfPresent` para
@@ -381,6 +420,11 @@ adaptadores futuros deben conservar este contrato del puerto.
       "halfmoveClock": 0,
       "fullmoveNumber": 12
     }
+  },
+  "outcome": {
+    "status": "IN_PROGRESS",
+    "winner": null,
+    "checkedKing": null
   }
 }
 ```
@@ -389,6 +433,30 @@ Solo aparecen las casillas ocupadas. Las piezas y el turno utilizan los
 nombres de los enums del modelo. La captura al paso se representa con una
 coordenada como `e3`, o `null` si no existe. La estructura JSON se define en
 DTO del adaptador `GameJson`, sin serializar directamente el mapa de `Board`.
+
+`outcome` se calcula sobre la misma posicion devuelta por GET, PUT y POST
+de movimientos; no se almacena una copia que pueda quedar desactualizada:
+
+| `status` | Significado |
+| --- | --- |
+| `IN_PROGRESS` | Hay movimientos legales y el rey del turno no esta en jaque. |
+| `CHECK` | Rey en jaque, con al menos una jugada legal para continuar. |
+| `CHECKMATE` | Rey en jaque sin ninguna jugada legal; gana el otro color. |
+| `STALEMATE` | Sin jugadas legales y sin jaque; tablas por ahogado. |
+| `UNPLAYABLE` | Falta un rey o hay reyes duplicados; no se presenta como ahogado. |
+
+`winner` es `White` o `Black` solo en mate. `checkedKing` indica la casilla
+del rey en jaque o es `null`. El analisis considera todas las piezas del
+turno y las jugadas especiales, no solo las salidas del rey.
+Tras mate o ahogado, POST de movimientos devuelve `409 GAME_FINISHED`
+sin modificar la partida y la consulta de destinos devuelve una lista vacia.
+El bloqueo se comprueba dentro de la actualizacion atomica del repositorio.
+El editor sigue permitiendo sustituir explicitamente el FEN mediante PUT,
+lo que vuelve a evaluar el resultado de la nueva posicion.
+
+La interfaz resalta al rey en jaque y muestra un cartel integrado sobre el
+tablero. En mate indica el ganador; en ahogado indica tablas. Los movimientos
+quedan bloqueados, mientras que el giro, consulta y editor siguen disponibles.
 
 ### Errores
 
@@ -399,7 +467,7 @@ DTO del adaptador `GameJson`, sin serializar directamente el mapa de `Board`.
 | 404 | `GAME_NOT_FOUND` | No existe la partida solicitada. |
 | 400 | `INVALID_MOVE` | Coordenadas incompletas o invalidas, geometria, bloqueo o rey inseguro. |
 | 409 | `WRONG_TURN` | La pieza elegida no pertenece al color con el turno actual. |
-| 422 | `UNSUPPORTED_MOVE` | Enroque, captura al paso o promocion pendientes. |
+| 409 | `GAME_FINISHED` | La partida termino por jaque mate o ahogado. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | El POST o PUT no tiene tipo `application/json`. |
 | 500 | `INTERNAL_ERROR` | Fallo interno, por ejemplo al guardar o buscar. |
 
@@ -434,8 +502,14 @@ Las pruebas automatizadas se ejecutan con `mvn verify`. Incluyen:
 - Movimiento de todos los tipos de pieza y colores, capturas, turnos,
   obstaculos, clavadas, jaque, contadores y derechos de enroque.
 - Dos movimientos simultaneos del mismo color: solo uno puede aplicarse.
-- Flujo HTTP de movimientos y capturas, peticiones invalidas y jugadas especiales
-  rechazadas, sin modificar la partida ante un fallo.
+- Flujo HTTP de movimientos, enroque, captura al paso y promocion, elecciones
+  invalidas y preservacion de la partida ante un fallo.
+- Ambos enroques y colores, derechos perdidos, casillas atacadas, caducidad
+  de captura al paso, jaques descubiertos y las cuatro promociones por color.
+- Jaque con salida, bloqueo con otra pieza, captura del atacante, mate de ambos
+  colores, ahogado, efecto de la promocion sobre el resultado y reyes ausentes
+  o duplicados. Flujo HTTP del mate del loco, bloqueo posterior sin cambios,
+  destinos vacios al terminar y reevaluacion al sustituir el FEN.
 
 Para las pruebas del frontend:
 
@@ -461,6 +535,19 @@ siguen funcionando despues de arrastrar.
 Las pistas se han comprobado con los destinos `e3/e4` del peon y `a3/c3`
 del caballo, la cancelacion de seleccion, el tablero girado y el aro de
 captura en `d5` tras `e2-e4` y `d7-d5`.
+El tema oscuro se ha revisado en escritorio, tablet de 768 px y movil de
+390 px, sin desbordamiento horizontal. Tambien se han probado en navegador
+enroque, captura al paso, promocion a caballo y dama, cancelacion del dialogo,
+arrastre y giro, sin errores de consola.
+El menu compacto de coronacion se ha probado con las cuatro piezas, peones
+blancos y negros, arrastre, tablero girado, borde del tablero en movil y
+cancelacion con Escape o pulsando fuera. La partida solo cambia al confirmar.
+Se han comprobado el mate del loco jugando desde la posicion inicial, el aviso
+de jaque y su desaparicion al salir de el, el cartel de ahogado, el resultado
+tras recargar, el tablero bloqueado y su giro. El cartel entra en pantalla al
+terminar y se ha revisado tambien en movil sin desbordamiento horizontal.
+Para probar ahogado desde el editor: `7k/5Q2/5K2/8/8/8/8/8 b - - 0 1`.
+Para probar mate: `7k/6Q1/5K2/8/8/8/8/8 b - - 0 1`.
 Se ha comprobado este flujo con el backend real, giro e inspeccion de casillas,
 sin errores de consola, y vistas de escritorio y movil sin desbordamiento
 horizontal. Los servidores de esa comprobacion se cerraron al terminar.

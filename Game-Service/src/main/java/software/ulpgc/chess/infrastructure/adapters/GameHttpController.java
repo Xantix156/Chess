@@ -3,6 +3,8 @@ package software.ulpgc.chess.infrastructure.adapters;
 import com.google.gson.JsonParseException;
 import io.javalin.http.Context;
 import software.ulpgc.chess.architecture.application.model.GameError;
+import software.ulpgc.chess.architecture.application.model.Game;
+import software.ulpgc.chess.architecture.application.usecases.EvaluateGameUseCase;
 import software.ulpgc.chess.architecture.application.model.GameResult;
 import software.ulpgc.chess.architecture.application.model.Move;
 import software.ulpgc.chess.architecture.application.model.Square;
@@ -18,16 +20,18 @@ public class GameHttpController {
     private final UpdateGameUseCase updateGame;
     private final MakeMoveUseCase makeMove;
     private final GetLegalMovesUseCase getLegalMoves;
+    private final EvaluateGameUseCase evaluateGame;
     private final GameJson json;
 
     public GameHttpController(CreateGameUseCase createGame, GetGameUseCase getGame,
                               UpdateGameUseCase updateGame, MakeMoveUseCase makeMove,
-                              GetLegalMovesUseCase getLegalMoves, GameJson json) {
+                              GetLegalMovesUseCase getLegalMoves, EvaluateGameUseCase evaluateGame, GameJson json) {
         this.createGame = createGame;
         this.getGame = getGame;
         this.updateGame = updateGame;
         this.makeMove = makeMove;
         this.getLegalMoves = getLegalMoves;
+        this.evaluateGame = evaluateGame;
         this.json = json;
     }
 
@@ -60,7 +64,7 @@ public class GameHttpController {
             failure(context, result.error());
             return;
         }
-        respond(context, 200, json.game(result.game()));
+        respondGame(context, result.game());
     }
 
     public void update(Context context) {
@@ -80,7 +84,7 @@ public class GameHttpController {
             failure(context, result.error());
             return;
         }
-        respond(context, 200, json.game(result.game()));
+        respondGame(context, result.game());
     }
 
     public void move(Context context) {
@@ -103,7 +107,7 @@ public class GameHttpController {
             failure(context, result.error());
             return;
         }
-        respond(context, 200, json.game(result.game()));
+        respondGame(context, result.game());
     }
 
     public void internalError(Context context) {
@@ -136,6 +140,8 @@ public class GameHttpController {
                     json.error(error.name(), "Movimiento no permitido. Revisa la pieza, el camino y la seguridad del rey."));
             case WRONG_TURN -> respond(context, 409,
                     json.error(error.name(), "Esa pieza no tiene el turno. Recarga la partida si otro usuario ha jugado."));
+            case GAME_FINISHED -> respond(context, 409,
+                    json.error(error.name(), "La partida ha terminado. Recarga para consultar el resultado."));
             case INTERNAL_ERROR -> respond(context, 500,
                     json.error(error.name(), "No se pudo completar la operacion"));
         }
@@ -143,5 +149,14 @@ public class GameHttpController {
 
     private void respond(Context context, int status, String body) {
         context.status(status).contentType("application/json; charset=utf-8").result(body);
+    }
+
+    private void respondGame(Context context, Game game) {
+        var result = evaluateGame.execute(game.position());
+        if (!result.succeeded()) {
+            failure(context, result.error());
+            return;
+        }
+        respond(context, 200, json.game(game, result.outcome()));
     }
 }

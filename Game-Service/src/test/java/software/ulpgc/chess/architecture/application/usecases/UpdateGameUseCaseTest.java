@@ -64,5 +64,8 @@ class UpdateGameUseCaseTest {
         @Override public Optional<Game> findById(String id) {
             return "game-1".equals(id) ? Optional.of(game) : Optional.empty();
         }
+        @Override public Optional<Game> update(String id, java.util.function.UnaryOperator<Game> change) {
+            return findById(id).map(current -> { Game next = change.apply(current); save(next); return next; });
+        }
     }
 }

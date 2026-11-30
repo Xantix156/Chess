@@ -6,6 +6,7 @@ import software.ulpgc.chess.architecture.application.model.GameError;
 import software.ulpgc.chess.architecture.application.model.LegalMovesResult;
 import software.ulpgc.chess.architecture.application.model.Square;
 import software.ulpgc.chess.architecture.application.ports.GameRepository;
+import java.util.List;
 
 public class GetLegalMovesUseCase {
     private final GameRepository repository;
@@ -20,7 +21,8 @@ public class GetLegalMovesUseCase {
         if (id == null || id.isBlank()) return LegalMovesResult.failure(GameError.GAME_NOT_FOUND);
         try {
             return repository.findById(id)
-                    .map(game -> LegalMovesResult.success(rules.legalDestinations(game.position(), from)))
+                    .map(game -> LegalMovesResult.success(rules.evaluate(game.position()).finished()
+                            ? List.of() : rules.legalDestinations(game.position(), from)))
                     .orElseGet(() -> LegalMovesResult.failure(GameError.GAME_NOT_FOUND));
         } catch (InvalidMoveException exception) {
             return LegalMovesResult.failure(exception.error());

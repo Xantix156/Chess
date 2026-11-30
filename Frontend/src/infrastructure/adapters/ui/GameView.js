@@ -1,6 +1,7 @@
-import { initialPosition, INITIAL_FEN, EXAMPLE_FEN, positionToFen } from '../../../architecture/application/model/position.js';
+import { initialPosition, INITIAL_FEN, EXAMPLE_FEN, positionToFen, isGameFinished } from '../../../architecture/application/model/position.js';
 import { BoardView, pieceName } from './BoardView.js';
 import { PromotionMenu } from './PromotionMenu.js';
+import { describeOutcome } from './GameOutcomeView.js';
 import { selectSquare } from '../../../architecture/application/usecases/selectSquare.js';
 
 export class GameView {
@@ -92,7 +93,7 @@ export class GameView {
     const game = this.game;
     const from = this.selected;
     const request = ++this.hintRequest;
-    if (!game.id || !game.position.board[from]?.startsWith(game.position.state.turn)) return;
+    if (!game.id || isGameFinished(game) || !game.position.board[from]?.startsWith(game.position.state.turn)) return;
     const result = await this.useCases.legalMoves(game.id, from);
     if (request !== this.hintRequest || game !== this.game || from !== this.selected || this.busy) return;
     if (result.error) {
@@ -104,6 +105,7 @@ export class GameView {
   }
 
   beginDrag(from) {
+    if (this.busy || this.choosingPromotion || isGameFinished(this.game)) return;
     this.clearHints();
     this.selected = from;
     this.board.showSelection(from);
@@ -112,7 +114,7 @@ export class GameView {
   }
 
   async drop(from, to) {
-    if (this.busy || !this.game.id || !this.game.position.board[from]?.startsWith(this.game.position.state.turn)) return;
+    if (this.busy || isGameFinished(this.game) || !this.game.id || !this.game.position.board[from]?.startsWith(this.game.position.state.turn)) return;
     this.selected = from;
     await this.select(to);
   }
@@ -141,6 +143,7 @@ export class GameView {
       url.searchParams.set('game', this.game.id);
       history.replaceState(null, '', url);
       this.render();
+      if (isGameFinished(this.game)) document.querySelector('#game-notice').scrollIntoView({ block: 'nearest', behavior: 'instant' });
       this.feedback(successMessage, 'success');
     } catch {
       this.feedback('No se pudo mostrar la partida. Inténtalo de nuevo.', 'error');
@@ -160,10 +163,12 @@ export class GameView {
 
   setControls() {
     const locked = this.busy || this.choosingPromotion;
+    const finished = isGameFinished(this.game);
     if (locked) this.board.cancelDrag();
     document.querySelectorAll('button').forEach(button => {
       if (button.closest('#promotion-dialog')) return;
-      button.disabled = locked || (button.hasAttribute('data-needs-game') && !this.game.id);
+      button.disabled = locked || (finished && button.classList.contains('square'))
+        || (button.hasAttribute('data-needs-game') && !this.game.id);
     });
     document.querySelectorAll('input, textarea').forEach(input => { input.disabled = locked; });
     document.querySelector('#workspace').setAttribute('aria-busy', String(this.busy));
@@ -171,21 +176,34 @@ export class GameView {
 
   render() {
     const { board, state } = this.game.position;
-    this.board.render(board, this.flipped, this.selected, this.game.id ? state.turn : null, this.destinations);
-    document.querySelector('#selection-text').textContent = this.selected
+    const outcome = describeOutcome(this.game);
+    this.board.render(board, this.flipped, this.selected, this.game.id && !outcome.finished ? state.turn : null,
+      this.destinations, this.game.outcome?.checkedKing);
+    this.board.element.classList.toggle('finished', outcome.finished);
+    const notice = document.querySelector('#game-notice');
+    notice.hidden = !outcome.visible;
+    if (outcome.visible) {
+      notice.className = `game-notice ${outcome.tone}`;
+      document.querySelector('#notice-icon').textContent = outcome.icon;
+      document.querySelector('#notice-label').textContent = outcome.label;
+      document.querySelector('#notice-title').textContent = outcome.title;
+      document.querySelector('#notice-description').textContent = outcome.description;
+    }
+    document.querySelector('#selection-text').textContent = outcome.finished ? 'Partida terminada. Puedes consultar el tablero o cargar otra posición.' : this.selected
       ? `${this.selected} · ${pieceName(board[this.selected])}` : 'Arrastra una pieza o selecciona origen y destino.';
     document.querySelector('#board-title').textContent = this.game.id ? 'Partida cargada' : 'Posición inicial';
-    document.querySelector('#session-badge').textContent = this.game.id ? 'GUARDADA EN MEMORIA' : 'VISTA PREVIA';
+    document.querySelector('#session-badge').textContent = outcome.finished ? 'PARTIDA TERMINADA' : this.game.id ? 'GUARDADA EN MEMORIA' : 'VISTA PREVIA';
     document.querySelector('#active-game').hidden = !this.game.id;
     document.querySelector('#current-id').textContent = this.game.id || '';
     for (const [side, color] of [['top', this.flipped ? 'White' : 'Black'], ['bottom', this.flipped ? 'Black' : 'White']]) {
       document.querySelector(`#${side}-color`).textContent = color === 'White' ? 'Blancas' : 'Negras';
       document.querySelector(`#${side}-count`).textContent = `${Object.values(board).filter(piece => piece.startsWith(color)).length} piezas`;
-      document.querySelector(`#${side}-turn`).hidden = state.turn !== color;
+      document.querySelector(`#${side}-turn`).hidden = outcome.finished || state.turn !== color;
       const token = document.querySelector(`#${side}-color`).closest('.player-strip').querySelector('.player-token');
       token.className = `player-token ${color === 'White' ? 'light-token' : 'dark-token'}`;
     }
     document.querySelector('#state-turn').textContent = state.turn === 'White' ? 'Blancas ○' : 'Negras ●';
+    document.querySelector('#state-turn-label').textContent = outcome.finished ? 'TURNO AL FINAL' : 'TURNO ACTUAL';
     document.querySelector('#state-move').textContent = String(state.fullmoveNumber).padStart(2, '0');
     document.querySelector('#state-pieces').textContent = `${Object.keys(board).length} / 32`;
     this.setControls();

@@ -20,7 +20,10 @@ public class MakeMoveUseCase {
     public GameResult execute(String id, Move move) {
         if (id == null || id.isBlank()) return GameResult.failure(GameError.GAME_NOT_FOUND);
         try {
-            return repository.update(id, game -> new Game(game.id(), rules.apply(game.position(), move)))
+            return repository.update(id, game -> {
+                        if (rules.evaluate(game.position()).finished()) throw new InvalidMoveException(GameError.GAME_FINISHED);
+                        return new Game(game.id(), rules.apply(game.position(), move));
+                    })
                     .map(GameResult::success)
                     .orElseGet(() -> GameResult.failure(GameError.GAME_NOT_FOUND));
         } catch (InvalidMoveException exception) {

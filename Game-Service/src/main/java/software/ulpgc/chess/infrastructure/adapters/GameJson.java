@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import software.ulpgc.chess.architecture.application.model.Color;
 import software.ulpgc.chess.architecture.application.model.File;
 import software.ulpgc.chess.architecture.application.model.Game;
+import software.ulpgc.chess.architecture.application.model.GameOutcome;
+import software.ulpgc.chess.architecture.application.model.GameStatus;
 import software.ulpgc.chess.architecture.application.model.Move;
 import software.ulpgc.chess.architecture.application.model.Piece;
 import software.ulpgc.chess.architecture.application.model.Promotion;
@@ -52,7 +54,7 @@ public class GameJson {
         return gson.toJson(new LegalMovesResponse(coordinate(from), destinations.stream().map(this::coordinate).toList()));
     }
 
-    public String game(Game game) {
+    public String game(Game game, GameOutcome outcome) {
         Map<String, Piece> board = new LinkedHashMap<>();
         for (Rank rank : Rank.values()) {
             for (File file : File.values()) {
@@ -65,7 +67,8 @@ public class GameJson {
                 state.turn(), state.whiteKingSideCastling(), state.whiteQueenSideCastling(),
                 state.blackKingSideCastling(), state.blackQueenSideCastling(),
                 coordinate(state.enPassantSquare()), state.halfmoveClock(), state.fullmoveNumber());
-        return gson.toJson(new GameResponse(game.id(), new PositionResponse(board, stateResponse)));
+        return gson.toJson(new GameResponse(game.id(), new PositionResponse(board, stateResponse),
+                new OutcomeResponse(outcome.status(), outcome.winner(), coordinate(outcome.checkedKing()))));
     }
 
     public String error(String code, String message) {
@@ -81,7 +84,8 @@ public class GameJson {
     private record LegalMovesResponse(String from, List<String> destinations) {}
     private record CreatedGameResponse(String id) {}
     private record ErrorResponse(String error, String message) {}
-    private record GameResponse(String id, PositionResponse position) {}
+    private record GameResponse(String id, PositionResponse position, OutcomeResponse outcome) {}
+    private record OutcomeResponse(GameStatus status, Color winner, String checkedKing) {}
     private record PositionResponse(Map<String, Piece> board, StateResponse state) {}
     private record StateResponse(Color turn, boolean whiteKingSideCastling, boolean whiteQueenSideCastling,
                                  boolean blackKingSideCastling, boolean blackQueenSideCastling,
