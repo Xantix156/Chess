@@ -20,12 +20,15 @@ export class GameUseCases {
     return this.execute(() => this.service.update(id.trim(), fen.trim()));
   }
 
-  async move(id, from, to) {
+  async move(id, from, to, promotion) {
     if (!id?.trim()) return this.failure('Primero crea o abre una partida.');
     if (!/^[a-h][1-8]$/.test(from || '') || !/^[a-h][1-8]$/.test(to || '') || from === to) {
       return this.failure('Selecciona una casilla de origen y otra de destino.');
     }
-    return this.execute(() => this.service.move(id.trim(), from, to));
+    if (promotion !== undefined && !['Queen', 'Rook', 'Bishop', 'Knight'].includes(promotion)) {
+      return this.failure('Elige dama, torre, alfil o caballo para promocionar.');
+    }
+    return this.execute(() => this.service.move(id.trim(), from, to, promotion));
   }
 
   async execute(operation) {

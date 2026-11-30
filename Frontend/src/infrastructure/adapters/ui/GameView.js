@@ -1,5 +1,6 @@
 import { initialPosition, INITIAL_FEN, EXAMPLE_FEN, positionToFen } from '../../../architecture/application/model/position.js';
 import { BoardView, pieceName } from './BoardView.js';
+import { PromotionMenu } from './PromotionMenu.js';
 import { selectSquare } from '../../../architecture/application/usecases/selectSquare.js';
 
 export class GameView {
@@ -9,8 +10,10 @@ export class GameView {
     this.flipped = false;
     this.selected = null;
     this.busy = false;
+    this.choosingPromotion = false;
     this.destinations = [];
     this.hintRequest = 0;
+    this.promotionMenu = new PromotionMenu(document.querySelector('#promotion-dialog'));
     this.board = new BoardView(document.querySelector('#chessboard'),
       square => this.select(square), (from, to) => this.drop(from, to), from => this.beginDrag(from));
   }
@@ -41,14 +44,24 @@ export class GameView {
   }
 
   async select(square) {
-    if (this.busy) return;
+    if (this.busy || this.choosingPromotion) return;
     const action = selectSquare(this.game, this.selected, square);
     this.clearHints();
     this.selected = action.selected;
     this.render();
     if (action.move) {
       const { from, to } = action.move;
-      await this.run(() => this.useCases.move(this.game.id, from, to), `Movimiento ${from} → ${to} guardado.`);
+      let promotion;
+      const piece = this.game.position.board[from];
+      if ((piece === 'WhitePawn' && to.endsWith('8')) || (piece === 'BlackPawn' && to.endsWith('1'))) {
+        promotion = await this.choosePromotion(to, piece.startsWith('White') ? 'White' : 'Black');
+        if (!promotion) {
+          this.feedback('Promoción cancelada. Elige otro destino.', 'info');
+          this.loadHints();
+          return;
+        }
+      }
+      await this.run(() => this.useCases.move(this.game.id, from, to, promotion), `Movimiento ${from} → ${to} guardado.`);
     } else {
       this.feedback(action.message, 'info');
       this.loadHints();
@@ -57,6 +70,17 @@ export class GameView {
   }
 
   fen() { return document.querySelector('#fen-input').value; }
+
+  async choosePromotion(to, color) {
+    this.choosingPromotion = true;
+    this.setControls();
+    try {
+      return await this.promotionMenu.choose(document.querySelector(`[data-square="${to}"]`), color);
+    } finally {
+      this.choosingPromotion = false;
+      this.setControls();
+    }
+  }
 
   clearHints() {
     this.hintRequest++;
@@ -101,7 +125,7 @@ export class GameView {
   }
 
   async run(operation, successMessage) {
-    if (this.busy) return;
+    if (this.busy || this.choosingPromotion) return;
     this.clearHints();
     this.busy = true;
     this.setControls();
@@ -135,11 +159,13 @@ export class GameView {
   }
 
   setControls() {
-    if (this.busy) this.board.cancelDrag();
+    const locked = this.busy || this.choosingPromotion;
+    if (locked) this.board.cancelDrag();
     document.querySelectorAll('button').forEach(button => {
-      button.disabled = this.busy || (button.hasAttribute('data-needs-game') && !this.game.id);
+      if (button.closest('#promotion-dialog')) return;
+      button.disabled = locked || (button.hasAttribute('data-needs-game') && !this.game.id);
     });
-    document.querySelectorAll('input, textarea').forEach(input => { input.disabled = this.busy; });
+    document.querySelectorAll('input, textarea').forEach(input => { input.disabled = locked; });
     document.querySelector('#workspace').setAttribute('aria-busy', String(this.busy));
   }
 

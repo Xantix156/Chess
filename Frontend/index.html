@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#183d32">
+  <meta name="theme-color" content="#080D1C">
   <title>Chess · Tu espacio de ajedrez</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/src/main.js"></script>
@@ -38,13 +38,26 @@
         </section>
         <section class="position-card" aria-labelledby="position-heading"><div class="section-heading"><h2 id="position-heading">Editor de posición</h2><span class="format-tag">FEN</span></div><p>Carga una posición completa en la partida actual.</p>
           <form id="update-form"><label for="fen-input">Notación de la posición</label><textarea id="fen-input" name="fen" rows="3" spellcheck="false" required aria-describedby="fen-help"></textarea><div class="preset-row"><span>Probar con</span><button id="initial-preset" type="button">Inicial</button><button id="example-preset" type="button">Ejemplo</button></div><button class="secondary-button save-button" type="submit" data-needs-game disabled>Guardar posición <span aria-hidden="true">→</span></button></form>
-          <p id="fen-help" class="fine-print">Guardar FEN reemplaza la posición. Para jugar, arrastra una pieza o selecciona origen y destino en el tablero. Enroque, captura al paso y promoción siguen pendientes.</p>
+          <p id="fen-help" class="fine-print">Guardar FEN reemplaza la posición. Para jugar, arrastra una pieza o selecciona origen y destino. Enroca moviendo el rey dos casillas y elige una pieza al promocionar.</p>
         </section>
       </aside>
       <section class="state-strip" aria-label="Estado de la posición"><div><span class="tiny-label">TURNO ACTUAL</span><strong id="state-turn">Blancas <span aria-hidden="true">○</span></strong></div><div><span class="tiny-label">NÚMERO DE JUGADA</span><strong id="state-move">01</strong></div><div><span class="tiny-label">PIEZAS EN JUEGO</span><strong id="state-pieces">32 <small>/ 32</small></strong></div></section>
     </div>
-    <section id="about" class="about"><span class="about-symbol" aria-hidden="true">♘</span><div><h2>Un tablero para explorar.</h2><p>Crea o abre una partida y mueve arrastrando una pieza o seleccionando origen y destino. Se comprueban turnos, capturas y seguridad del rey. Las jugadas especiales y las salas llegarán después.</p></div><span class="memory-note">Guardado temporal<br><strong>Los datos se borran al reiniciar el servidor.</strong></span></section>
+    <section id="about" class="about"><span class="about-symbol" aria-hidden="true">♘</span><div><h2>Un tablero para explorar.</h2><p>Crea o abre una partida y mueve arrastrando una pieza o seleccionando origen y destino. Se comprueban turnos, capturas y seguridad del rey, incluidos enroque, captura al paso y promoción. Las salas llegarán después.</p></div><span class="memory-note">Guardado temporal<br><strong>Los datos se borran al reiniciar el servidor.</strong></span></section>
   </main>
   <footer class="site-footer"><span>chess. <span>Un espacio para pensar.</span></span><span>HECHO PARA DISFRUTAR DEL TABLERO</span></footer>
+  <dialog id="promotion-dialog" class="promotion-dialog" aria-labelledby="promotion-title" aria-describedby="promotion-help">
+    <form method="dialog">
+      <h2 id="promotion-title" class="sr-only">Coronar peón</h2>
+      <p id="promotion-help" class="sr-only">Elige dama, torre, alfil o caballo. Pulsa Escape para cancelar.</p>
+      <div class="promotion-options">
+        <button type="submit" value="Queen" title="Dama"><span class="promotion-piece" aria-hidden="true">♛</span><strong class="sr-only">Dama</strong></button>
+        <button type="submit" value="Rook" title="Torre"><span class="promotion-piece" aria-hidden="true">♜</span><strong class="sr-only">Torre</strong></button>
+        <button type="submit" value="Bishop" title="Alfil"><span class="promotion-piece" aria-hidden="true">♝</span><strong class="sr-only">Alfil</strong></button>
+        <button type="submit" value="Knight" title="Caballo"><span class="promotion-piece" aria-hidden="true">♞</span><strong class="sr-only">Caballo</strong></button>
+      </div>
+      <button class="promotion-cancel" type="submit" value="cancel" title="Cancelar"><span aria-hidden="true">×</span><span class="sr-only">Cancelar</span></button>
+    </form>
+  </dialog>
 </body>
 </html>
