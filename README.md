@@ -3,8 +3,9 @@
 Proyecto de salas de ajedrez organizado por servicios Maven. El proyecto raiz
 agrega los modulos y centraliza la version de Java y de las dependencias.
 Actualmente contiene el modulo `Game-Service`.
-El frontend es una aplicacion independiente en `Frontend`, con HTML, CSS y
-modulos JavaScript, sin frameworks ni dependencias npm.
+El frontend mantiene su codigo independiente en `Frontend`, con HTML, CSS y
+modulos JavaScript, sin frameworks ni dependencias npm. Al ejecutar `Main`,
+Javalin sirve la interfaz y la API en el mismo puerto.
 
 ## Estructura de Game Service
 
@@ -15,11 +16,14 @@ Game-Service/
     Main.java
     architecture/
       application/
+        Operation.java
         model/
           Board.java
           Color.java
           File.java
           Game.java
+          GameEvent.java
+          Observer.java
           GameError.java
           GameResult.java
           GameStatus.java
@@ -39,10 +43,30 @@ Game-Service/
           PositionDeserializer.java
           GameRepository.java
           GameIdGenerator.java
+          GameStore.java
+          GameSerializer.java
+          GameDeserializer.java
         domain/
           MoveRules.java
+          MoveValidator.java
           InvalidMoveException.java
-          package-info.java
+          PieceMovements.java
+          KingSafety.java
+          GameOutcomeEvaluator.java
+          CastlingMove.java
+          EnPassantMove.java
+          MoveStateTransition.java
+          Squares.java
+          rules/
+            PieceMovementRule.java
+            MovementPath.java
+            piecemoves/
+              PawnMovementRule.java
+              RookMovementRule.java
+              KnightMovementRule.java
+              BishopMovementRule.java
+              QueenMovementRule.java
+              KingMovementRule.java
         usecases/
           CreateGameUseCase.java
           GetGameUseCase.java
@@ -50,26 +74,59 @@ Game-Service/
           EvaluateGameUseCase.java
           UpdateGameUseCase.java
           MakeMoveUseCase.java
-          package-info.java
+          CheckMoveUseCase.java
     infrastructure/
       adapters/
         FenBoardDeserializer.java
         FenPositionDeserializer.java
+        FenPositionSerializer.java
         FenStateDeserializer.java
         InMemoryGameRepository.java
         UuidGameIdGenerator.java
         GameJson.java
+        GameJsonView.java
         GameHttpController.java
+        GameHttpRequest.java
+        GameHttpResponse.java
         GameHttpServer.java
+        JavalinContextInput.java
+        persistence/
+          FileGameStore.java
+          AtomicGameFile.java
+          StoredGameRepository.java
+          JsonGameSerializer.java
+          JsonGameDeserializer.java
+          StoredGame.java
 ```
 
 - `architecture.application.model`: datos y estado de ajedrez. `Board` contiene
   las piezas y `State` las condiciones de juego. `Position` agrupa ambos y
-  `Game` identifica una partida mediante un `String id` y su posicion actual.
+  `Game` conserva ID, fecha de creacion, posicion inicial e historial inmutable
+  de `GameEvent`. `position()` obtiene la ultima posicion y `moves()` las
+  jugadas. Implementa `Iterable<Position>` para recorrer la posicion inicial y
+  cada posicion posterior, incluidas las sustituciones explicitas mediante PUT.
 - `architecture.application.ports`: contratos para interactuar con el nucleo.
-- `architecture.application.domain`: `MoveRules` valida movimientos ordinarios,
-  capturas, turnos, caminos libres y seguridad del rey. Devuelve una nueva
-  `Position` o lanza `InvalidMoveException`, que captura el caso de uso.
+- `architecture.application.domain`: `MoveRules` coordina la validacion y
+  aplicacion de jugadas. Delega la geometria de cada pieza en las seis clases
+  de `rules.piecemoves`, que implementan `PieceMovementRule`. El contrato
+  distingue `canMove` de `attacks`: un peon avanza de frente y ataca en diagonal.
+  `MovementPath` comprueba las casillas intermedias sin exigir un destino vacio,
+  para permitir capturas. `MoveRules` mantiene la coordinacion mediante
+  metodos breves y delega responsabilidades: `PieceMovements` selecciona la
+  regla de cada pieza, `KingSafety` comprueba reyes y amenazas,
+  `GameOutcomeEvaluator` evalua jaque, mate y ahogado, `CastlingMove` y
+  `EnPassantMove` resuelven esos movimientos especiales y `MoveStateTransition`
+  actualiza turnos, permisos y contadores. `Squares` comparte las coordenadas
+  y el recorrido ordenado del tablero. Estos colaboradores son internos al
+  paquete; la API publica de `MoveRules` se conserva. Devuelve una nueva `Position` o lanza
+  `InvalidMoveException`, que captura el caso de uso. Todas estas clases
+  pertenecen al nucleo y no dependen de bibliotecas externas.
+  Antes de registrar una jugada, `Game.add` ejecuta los `Observer` recibidos
+  contra la posicion actual y despues aplica la transicion. `MoveValidator`
+  es el observador que rechaza jugar una partida terminada o un movimiento
+  ausente. La geometria y seguridad se comprueban en `MoveRules.apply`.
+  Los observadores se inyectan para cada intento y no se guardan en disco:
+  nunca retienen una posicion antigua entre jugadas.
 - `architecture.application.usecases`: coordinacion de cada operacion mediante
   el dominio y los puertos, y gestion de sus errores recuperables.
   `CreateGameUseCase` interpreta una posicion, obtiene un identificador y guarda
@@ -82,9 +139,17 @@ Game-Service/
   devuelve un `LegalMovesResult`.
   `EvaluateGameUseCase` obtiene el resultado de una posicion mediante el
   dominio y captura errores de evaluacion. No guarda datos derivados.
-- `infrastructure.adapters`: lectores FEN, repositorio concurrente en memoria,
-  generacion de identificadores UUID, DTO y conversion JSON con Gson, y servidor
-  y controladores HTTP con Javalin.
+  `CheckMoveUseCase` comprueba una jugada sin guardarla. Todos implementan
+  `Operation<I, O>`, con entradas y salidas tipadas; las operaciones con varios
+  campos usan un `record Input`. El contrato no contiene HTTP, JSON ni bytes.
+- `infrastructure.adapters`: lectura y escritura FEN, repositorios en memoria
+  y archivos, identificadores UUID, conversion JSON con Gson y transporte
+  Javalin. `JavalinContextInput` transforma parametros y cuerpos HTTP en las
+  entradas del nucleo. `GameHttpController` conecta las rutas con las
+  operaciones, `GameHttpRequest` centraliza la lectura y sus errores y
+  `GameHttpResponse` construye las respuestas y decide los codigos HTTP.
+  `GameJson` interpreta y serializa JSON; `GameJsonView` prepara sus DTO en
+  pasos separados para tablero, estado, resultado e historial.
 - `Main`: punto de entrada que construye e inyecta los adaptadores y arranca el
   servidor. Los casos que acceden a partidas comparten la misma instancia del repositorio.
 
@@ -98,7 +163,7 @@ Los controladores Javalin, la conversion JSON con Gson y el almacenamiento
 pertenecen a `infrastructure.adapters`. Las dependencias Maven de estas
 bibliotecas estan declaradas para la infraestructura del servicio.
 
-Los tres adaptadores FEN pertenecen al mismo modulo Maven `Game-Service`. El
+Los adaptadores FEN pertenecen al mismo modulo Maven `Game-Service`. El
 proyecto raiz solo agrega modulos y no contiene codigo Java de la aplicacion.
 
 ## Compilacion y ejecucion actual
@@ -124,8 +189,11 @@ Para compilar y arrancar el servicio con sus dependencias:
 mvn -pl Game-Service compile exec:exec
 ```
 
-El servidor escucha por defecto en `http://127.0.0.1:7070`. Se puede detener con
-`Ctrl+C`. No necesita base de datos: por ahora guarda las partidas en memoria.
+Abrir `http://127.0.0.1:7070/` para acceder al tablero. El mismo servidor sirve
+la interfaz y las peticiones de la API; basta ejecutar `Main` en IntelliJ o el
+comando Maven anterior. No es necesario arrancar Node. Se puede detener con
+`Ctrl+C`. No necesita base de datos: por defecto guarda partidas e historial
+en archivos JSON y los recupera al volver a arrancar.
 
 La configuracion se obtiene de las variables de entorno `GAME_SERVICE_HOST`
 (por defecto `127.0.0.1`) y `GAME_SERVICE_PORT` (por defecto `7070`). Por ejemplo,
@@ -137,24 +205,66 @@ mvn -pl Game-Service compile exec:exec
 ```
 
 En IntelliJ IDEA, importar o recargar el `pom.xml` raiz y seleccionar JDK 25.
+Maven incorpora `Frontend/index.html`, `styles.css` y los modulos `src/**/*.js`
+como recursos de `Game-Service`, dentro de `web` en el classpath y en el JAR.
+Tras cambiar estos archivos, compilar de nuevo antes de recargar el navegador.
+
+## Persistencia y configuracion
+
+| Variable | Valor predeterminado | Funcion |
+| --- | --- | --- |
+| `GAME_STORAGE` | `files` | Adaptador de almacenamiento: `files` o `memory`. |
+| `GAME_DATA_DIR` | `data/games` | Carpeta de partidas cuando se utiliza `files`. |
+
+`GAME_DATA_DIR` es relativa al directorio de trabajo del proceso, o puede ser
+una ruta absoluta. Para compartir las mismas partidas entre IntelliJ y la
+terminal, configurar la misma carpeta en ambos. Por ejemplo, desde la raiz:
+
+```powershell
+$env:GAME_DATA_DIR = Join-Path (Get-Location) "data/games"
+mvn -pl Game-Service compile exec:exec
+```
+
+`Main` selecciona e inyecta el repositorio. Con `files`, `StoredGameRepository`
+implementa `GameRepository` usando los puertos `GameStore`, `GameSerializer` y
+`GameDeserializer`. Los adaptadores JSON guardan una version de formato, ID,
+fechas UTC, FEN inicial y cada evento con su movimiento y FEN resultante.
+Se conservan promociones, permisos de enroque, casilla al paso y contadores.
+
+`FileGameStore` crea las carpetas necesarias y distribuye los archivos segun
+los dos primeros caracteres del ID. Guarda primero un archivo temporal y lo
+sustituye mediante movimiento atomico, delegado en `AtomicGameFile`. La actualizacion mantiene un bloqueo
+de archivo durante lectura, validacion y escritura. Un fallo de validacion o
+serializacion conserva el contenido anterior. Si el sistema de archivos no
+admite sustituciones atomicas, el guardado falla en vez de escribir parcialmente.
+Los datos de ejecucion en las carpetas predeterminadas estan excluidos de Git.
+
+Para usar el adaptador en memoria durante una demostracion o prueba:
+
+```powershell
+$env:GAME_STORAGE = "memory"
+mvn -pl Game-Service compile exec:exec
+```
+
+En ese modo las partidas se pierden al detener el proceso. Los casos de uso
+y el contrato HTTP son los mismos con ambos adaptadores.
 
 ## Frontend
 
-Requisito adicional: Node.js 20 o posterior. En una segunda terminal, desde la
-raiz del repositorio:
-
-```shell
-node Frontend/server.mjs
-```
-
-Abrir `http://127.0.0.1:5173`. El backend debe seguir ejecutandose en la otra
-terminal. La raiz del backend (`7070/`) no sirve esta interfaz.
+La ejecucion habitual usa un unico proceso Java: ejecutar `Main` y abrir
+`http://127.0.0.1:7070/`. La interfaz utiliza `/api/games` en ese mismo origen.
+Las rutas originales `/games` continuan disponibles para otros clientes.
 
 El frontend incluye un tablero de 64 casillas, inspeccion de piezas, giro de
-orientacion, creacion de partidas desde FEN, consulta por ID, enlace compartible,
-recarga manual y editor para guardar una nueva posicion mediante PUT. Los
-botones Inicial y Ejemplo solo preparan el editor: es necesario crear una
-partida o pulsar Guardar posicion para aplicar el contenido al servidor.
+orientacion, creacion de partidas desde la posicion inicial, enlace compartible,
+recarga manual y dos flechas para recorrer el historial. No muestra campos
+de identificador ni editor FEN; la partida se recupera mediante su enlace.
+
+La flecha izquierda muestra la posicion anterior y la derecha la siguiente.
+Se desactivan al llegar al inicio o a la posicion actual, y ambas estan
+desactivadas si todavia no hay movimientos. El contador indica la posicion
+mostrada respecto al total. La revision es local: nunca envia PUT ni jugadas
+al servidor. Para continuar jugando hay que volver al ultimo movimiento.
 
 La interfaz usa un tema oscuro con fondo azul noche, paneles azul marino,
 acciones cian y acentos violeta y fucsia. Los colores y superficies se
@@ -169,7 +279,7 @@ El arrastre muestra la pieza junto al puntero y resalta el destino; soltar
 fuera del tablero, sobre el origen o pulsar Escape cancela el arrastre.
 Seleccionar la misma pieza cancela; seleccionar otra
 pieza propia cambia el origen. El tablero solo cambia cuando el servidor
-confirma la jugada y el editor FEN se actualiza con la posicion resultante.
+confirma la jugada; despues se recupera el historial actualizado.
 Si falla, se mantienen la posicion y la seleccion para poder elegir otro
 destino. Tambien funciona con el tablero girado.
 
@@ -179,7 +289,7 @@ y las capturas con un aro alrededor de la pieza rival. Las marcas desaparecen
 al cancelar la seleccion o completar una jugada; las respuestas de consultas
 anteriores no pueden reemplazar las de la seleccion actual.
 
-Al abrir la pagina sin ID se muestra una vista previa local; no se crea una
+Al abrir la pagina sin enlace de partida se muestra una vista previa local; no se crea una
 partida automaticamente. En esta vista, las casillas solo se inspeccionan.
 
 ### Arquitectura hexagonal ligera
@@ -193,16 +303,28 @@ Frontend/
     main.js
     architecture/application/
       model/position.js
+      model/fen.js
+      model/GameReplay.js
       ports/GameService.js
       usecases/GameUseCases.js
       usecases/selectSquare.js
     infrastructure/adapters/
       HttpGameService.js
       ui/BoardView.js
+      ui/BoardDrag.js
+      ui/SquareView.js
       ui/GameView.js
+      ui/GameControls.js
+      ui/GameHints.js
+      ui/GameHistoryView.js
+      ui/GameInteraction.js
+      ui/GamePanel.js
+      ui/GameOutcomeView.js
+      ui/PromotionMenu.js
   test/
     application.test.js
     server.test.js
+    history.test.js
 ```
 
 La UI es un adaptador de entrada: llama a los casos de uso, sin construir
@@ -211,21 +333,53 @@ inyecta por constructor. `HttpGameService` implementa el puerto con `fetch` y
 puede sustituirse por un doble de prueba. `positionToFen` pertenece al modelo,
 sin dependencias de DOM ni red. `src/main.js` compone la aplicacion.
 
-`server.mjs` sirve los archivos estaticos y reenvia `/api/games` al backend.
-Este proxy mantiene el mismo origen para las llamadas del navegador sin
-acoplar los casos de uso al servidor. Se limita al backend configurado.
+Los adaptadores visuales se dividen por responsabilidad: `GameView` coordina
+la sesion; `GameControls` enlaza formularios y botones; `GameHints` gestiona
+consultas de destinos y descarta respuestas antiguas; `GameInteraction`
+coordina seleccion, movimiento y coronacion; `GamePanel` actualiza textos,
+estado y avisos. `BoardView` organiza las casillas, `SquareView` representa
+cada una y `BoardDrag` gestiona los eventos del puntero. Los metodos principales
+delegan sus pasos en metodos pequenos con nombres descriptivos.
+
+`GameReplay` conserva un cursor local independiente de la partida vigente y
+reconstruye las posiciones con el lector FEN del modelo. `GameHistoryView`
+obtiene el historial mediante el puerto `GameService.history`, limpia la
+seleccion al navegar y actualiza sus indicadores. Durante la revision no
+se pueden mover piezas ni pedir destinos legales; el turno, las piezas y los
+contadores corresponden a la posicion mostrada. El resultado final se muestra
+al volver a la posicion actual. Un fallo de historial conserva el tablero
+vigente y permite reintentarlo mediante Recargar.
+
+Javalin sirve los recursos estaticos y las rutas `/api/games`. Esta integracion
+pertenece a infraestructura: no introduce dependencias del servidor en los
+casos de uso ni en los modelos del frontend o backend.
 
 ```mermaid
 flowchart LR
     UI[Frontend: UI del tablero] --> UC[Casos de uso frontend]
     UC --> PORT[Puerto GameService]
     PORT --> HTTP[Adaptador HTTP]
-    HTTP -->|HTTP JSON /api/games| PROXY[Servidor frontend: 5173]
-    PROXY -->|HTTP JSON /games| API[Game Service: 7070]
-    API --> MEMORY[(Repositorio en memoria)]
+    HTTP -->|HTTP JSON /api/games| API[Game Service: 7070]
+    API --> REPO[Puerto GameRepository]
+    REPO --> FILES[(Archivos JSON: predeterminado)]
+    REPO -. GAME_STORAGE=memory .-> MEMORY[(Repositorio en memoria)]
 ```
 
-Variables de entorno del frontend:
+### Servidor Node opcional para desarrollo
+
+Para editar el frontend sin recompilar recursos Java, puede utilizarse el
+servidor independiente con Node.js 20 o posterior. Con `Main` ejecutandose,
+abrir una segunda terminal desde la raiz y ejecutar:
+
+```shell
+node Frontend/server.mjs
+```
+
+En este modo, abrir `http://127.0.0.1:5173`. `server.mjs` sirve directamente los
+archivos y reenvia `/api/games` al backend configurado. No se necesita este
+proceso para usar la interfaz desde el puerto 7070.
+
+Variables de entorno del servidor Node opcional:
 
 | Variable | Valor predeterminado | Funcion |
 | --- | --- | --- |
@@ -269,14 +423,17 @@ Game game = new Game("game-1", position);
 Game Service permite crear, consultar, actualizar y mover piezas por HTTP. Usa Javalin para el
 transporte y Gson de forma explicita para los JSON, sin necesitar Jackson.
 `GameRepository` y `GameIdGenerator` son puertos: los casos de uso no conocen
-ni el mapa en memoria ni UUID. JUnit solo se utiliza en las pruebas.
+ni el mapa en memoria, los archivos, Gson ni UUID. JUnit solo se utiliza en las pruebas.
 
-Las partidas se pierden al reiniciar. Los lectores FEN tienen una validacion
+Las partidas y su historial sobreviven al reinicio con `GAME_STORAGE=files`.
+Los lectores FEN tienen una validacion
 limitada: el caso de uso captura las excepciones de lectura, pero todavia no
 se comprueba exhaustivamente la estructura del FEN ni la legalidad de una
 posicion. `Board.move` es una transformacion de datos; el endpoint de movimientos
 la utiliza a traves de `MoveRules`, que valida la jugada y actualiza `State`.
-Todavia no hay salas, historial persistente ni base de datos.
+Todavia no hay salas, jugadores registrados ni base de datos SQL. El historial
+persistente se consulta por HTTP y puede recorrerse visualmente con las
+flechas de movimientos, sin cambiar la partida guardada.
 
 Matches, Players, autenticacion y registro se incorporaran como servicios
 cuando se implementen sus responsabilidades y contratos de comunicacion.
@@ -307,6 +464,8 @@ del GET. Conserva el identificador y reemplaza tablero y estado, sin crear una
 partida si el ID no existe. Si la lectura de la nueva posicion falla, no se
 sobrescribe la posicion anterior. Repetir la misma peticion produce la misma
 posicion; no se aplica como un movimiento ni incrementa contadores.
+Si la posicion cambia se registra un evento `POSITION_REPLACED` con su fecha,
+sin borrar jugadas anteriores. Repetir el mismo PUT no crea eventos adicionales.
 
 Se usa para cargar o reproducir posiciones, no para validar jugadas. Las
 actualizaciones concurrentes no tienen control de version: prevalece la
@@ -328,6 +487,44 @@ captura al paso y promocion. Una pieza bloqueada devuelve una lista vacia.
 Origen ausente o invalido: `400`; pieza sin el turno: `409`; partida inexistente:
 `404`. Las pistas corresponden a la posicion consultada; al mover, el servidor
 vuelve a validar contra la posicion actual.
+
+### Consultar historial
+
+`GET /games/{id}/history` devuelve `200 OK`:
+
+```json
+{
+  "id": "identificador-de-la-partida",
+  "createdAt": "2026-01-01T10:00:00Z",
+  "initialFen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "events": [{
+    "index": 1,
+    "type": "MOVE",
+    "move": {"from": "e2", "to": "e4", "promotion": null},
+    "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+    "occurredAt": "2026-01-01T10:00:10Z"
+  }]
+}
+```
+
+Los indices empiezan en uno y cuentan eventos, no numeros de jugada. Los
+eventos `POSITION_REPLACED` tienen `move: null` y permiten consultar tambien
+las sustituciones hechas desde el editor. Una partida nueva tiene `events: []`.
+Una partida inexistente devuelve `404`; un fallo de lectura devuelve `500`.
+La respuesta permite reconstruir la secuencia de posiciones sin modificarla.
+
+### Comprobar una jugada sin guardarla
+
+`POST /games/{id}/moves/check` recibe el mismo JSON que el endpoint de movimiento,
+incluida la eleccion opcional de promocion. Devuelve `200 OK` con
+`{"legal":true,"error":null}` si la jugada es posible. Una jugada no permitida
+devuelve `{"legal":false,"error":"INVALID_MOVE"}`; tambien puede indicar
+`WRONG_TURN` o `GAME_FINISHED`. No modifica tablero, estado, fechas ni historial.
+
+Una peticion JSON mal formada o coordenadas/promocion invalidas devuelve `400`;
+tipo de contenido incorrecto, `415`; partida inexistente, `404`; fallo interno,
+`500`. La comprobacion utiliza una instantanea: otro cliente puede jugar
+despues, por lo que realizar el movimiento siempre lo valida de nuevo.
 
 ### Realizar un movimiento
 
@@ -361,7 +558,7 @@ con la orientacion girada, y se recoloca al cambiar el tamano de ventana o
 desplazar la pagina. Puede cancelarse con la cruz, Escape o pulsando fuera del menu,
 sin modificar la partida. Funciona tanto con dos clics como al arrastrar.
 
-Reglas implementadas en `MoveRules`:
+Reglas coordinadas por `MoveRules` y sus reglas de movimiento por pieza:
 
 - Origen ocupado, destino diferente, turno correcto y prohibicion de capturar
   piezas propias o al rey contrario.
@@ -394,7 +591,8 @@ usuarios: cualquier cliente puede mover el color que tenga el turno.
 `InMemoryGameRepository.update` usa `ConcurrentHashMap.computeIfPresent` para
 leer, validar y guardar cada jugada atomicamente. Dos peticiones del mismo
 turno no pueden aplicar sendos movimientos sobre la posicion anterior. Los
-adaptadores futuros deben conservar este contrato del puerto.
+adaptadores deben conservar este contrato del puerto. `FileGameStore.update`
+lo cumple mediante bloqueo de archivo y sustitucion atomica de la instantanea.
 
 ### Consultar partida
 
@@ -451,12 +649,12 @@ turno y las jugadas especiales, no solo las salidas del rey.
 Tras mate o ahogado, POST de movimientos devuelve `409 GAME_FINISHED`
 sin modificar la partida y la consulta de destinos devuelve una lista vacia.
 El bloqueo se comprueba dentro de la actualizacion atomica del repositorio.
-El editor sigue permitiendo sustituir explicitamente el FEN mediante PUT,
+La API sigue permitiendo sustituir explicitamente el FEN mediante PUT,
 lo que vuelve a evaluar el resultado de la nueva posicion.
 
 La interfaz resalta al rey en jaque y muestra un cartel integrado sobre el
 tablero. En mate indica el ganador; en ahogado indica tablas. Los movimientos
-quedan bloqueados, mientras que el giro, consulta y editor siguen disponibles.
+quedan bloqueados, mientras que el giro y las flechas de historial siguen disponibles.
 
 ### Errores
 
@@ -496,12 +694,25 @@ Las pruebas automatizadas se ejecutan con `mvn verify`. Incluyen:
 - Captura de errores de lectura y almacenamiento.
 - Peticiones HTTP reales contra Javalin en un puerto local asignado por el
   sistema: creacion, cabecera Location, consulta de las 32 piezas y el estado.
+- Interfaz HTML, CSS y modulos JavaScript servidos por Javalin en el mismo
+  puerto, enlaces compartidos y flujo de creacion, movimientos, consultas y
+  edicion por `/api/games`, compartiendo partidas con las rutas `/games`.
 - Independencia entre partidas y respuestas 400, 404 y 415.
 - Actualizacion y consulta posterior, conservacion del ID, repeticion de PUT,
   partida inexistente y preservacion de la posicion anterior ante errores.
 - Movimiento de todos los tipos de pieza y colores, capturas, turnos,
   obstaculos, clavadas, jaque, contadores y derechos de enroque.
 - Dos movimientos simultaneos del mismo color: solo uno puede aplicarse.
+- Historial inmutable, iteracion de posiciones, eventos del editor FEN y
+  observadores que reciben la posicion vigente y pueden impedir una jugada.
+- Persistencia en carpetas temporales: reconstruccion del repositorio,
+  conservacion de fechas, todos los campos FEN y movimientos especiales,
+  fallos de serializacion y archivos no interpretables sin sobrescribirlos.
+- Dos repositorios de archivos simultaneos sobre la misma partida: solo se
+  aplica un movimiento del turno y queda un unico evento en el historial.
+- Reinicio real del servidor HTTP sobre el mismo directorio: conserva tablero,
+  historial y resultado de jaque mate, y sigue rechazando jugadas posteriores.
+- Consulta HTTP de historial y comprobacion de jugadas sin cambios en datos.
 - Flujo HTTP de movimientos, enroque, captura al paso y promocion, elecciones
   invalidas y preservacion de la partida ante un fallo.
 - Ambos enroques y colores, derechos perdidos, casillas atacadas, caducidad
@@ -522,8 +733,10 @@ Incluyen conversion a FEN, casos de uso con servicio simulado, peticiones del
 adaptador HTTP, archivos estaticos y proxy. Ambas suites abren puertos locales
 temporales y cierran sus servidores al terminar.
 
-Comprobacion manual en el navegador: crear partida, elegir Ejemplo, guardar
-posicion, recargar la pagina, abrir por ID y probar un FEN no interpretable.
+Comprobacion manual en el navegador: crear partida, realizar varias jugadas,
+recorrer el historial con ambas flechas, comprobar los limites y volver a la
+posicion actual para continuar. Abrir el enlace de la partida o recargar
+debe recuperar el historial sin pedir un identificador en pantalla.
 Para los movimientos: crear una partida inicial, intentar `e2-e5` (rechazado),
 jugar `e2-e4`, `d7-d5` y capturar `e4-d5`; comprobar 31 piezas y turno de negras.
 Recargar la pagina y comprobar que la captura sigue guardada. Girar el tablero
@@ -546,8 +759,8 @@ Se han comprobado el mate del loco jugando desde la posicion inicial, el aviso
 de jaque y su desaparicion al salir de el, el cartel de ahogado, el resultado
 tras recargar, el tablero bloqueado y su giro. El cartel entra en pantalla al
 terminar y se ha revisado tambien en movil sin desbordamiento horizontal.
-Para probar ahogado desde el editor: `7k/5Q2/5K2/8/8/8/8/8 b - - 0 1`.
-Para probar mate: `7k/6Q1/5K2/8/8/8/8/8 b - - 0 1`.
+Para probar ahogado mediante POST o PUT de la API: `7k/5Q2/5K2/8/8/8/8/8 b - - 0 1`.
+Para probar mate mediante la API: `7k/6Q1/5K2/8/8/8/8/8 b - - 0 1`.
 Se ha comprobado este flujo con el backend real, giro e inspeccion de casillas,
 sin errores de consola, y vistas de escritorio y movil sin desbordamiento
 horizontal. Los servidores de esa comprobacion se cerraron al terminar.

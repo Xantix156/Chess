@@ -1,10 +1,11 @@
 package software.ulpgc.chess.architecture.application.usecases;
 
+import software.ulpgc.chess.architecture.application.Operation;
 import software.ulpgc.chess.architecture.application.model.GameError;
 import software.ulpgc.chess.architecture.application.model.GameResult;
 import software.ulpgc.chess.architecture.application.ports.GameRepository;
 
-public class GetGameUseCase {
+public class GetGameUseCase implements Operation<String, GameResult> {
     private final GameRepository repository;
 
     public GetGameUseCase(GameRepository repository) {

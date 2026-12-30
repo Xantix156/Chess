@@ -4,6 +4,8 @@ import { initialPosition, isGameFinished } from '../src/architecture/application
 import { selectSquare } from '../src/architecture/application/usecases/selectSquare.js';
 import { describeOutcome } from '../src/infrastructure/adapters/ui/GameOutcomeView.js';
 import { GameView } from '../src/infrastructure/adapters/ui/GameView.js';
+import { GameHints } from '../src/infrastructure/adapters/ui/GameHints.js';
+import { GameInteraction } from '../src/infrastructure/adapters/ui/GameInteraction.js';
 
 const game = (status, winner = null) => ({ id: 'game', position: initialPosition(), outcome: { status, winner, checkedKing: null } });
 
@@ -37,6 +39,8 @@ test('finished games do not request hints or submit a dropped piece', async () =
     useCases: { legalMoves() { requests++; } },
     select() { requests++; },
   });
+  view.hints = new GameHints(view);
+  view.interaction = new GameInteraction(view);
   await view.loadHints();
   await view.drop('e2', 'e4');
   assert.equal(requests, 0);

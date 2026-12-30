@@ -13,47 +13,66 @@ export class PromotionMenu {
   constructor(dialog) { this.dialog = dialog; }
 
   choose(target, color) {
-    const dialog = this.dialog;
+    this.prepare(target, color);
+    const position = () => this.position(target);
+    const outside = event => this.cancelOutside(event);
+    return new Promise(resolve => {
+      this.listen(target, position, outside, resolve);
+      this.show(position);
+    });
+  }
+
+  prepare(target, color) {
     target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    dialog.returnValue = '';
-    dialog.dataset.color = color;
-    dialog.querySelectorAll('.promotion-piece').forEach(piece => {
+    this.dialog.returnValue = '';
+    this.dialog.dataset.color = color;
+    this.dialog.querySelectorAll('.promotion-piece').forEach(piece => {
       piece.classList.toggle('white-piece', color === 'White');
       piece.classList.toggle('black-piece', color === 'Black');
     });
-    const position = () => {
-      const bounds = target.getBoundingClientRect();
-      const cellSize = Math.max(44, Math.min(80, bounds.width));
-      dialog.style.setProperty('--promotion-size', `${cellSize}px`);
-      const placement = promotionMenuPosition(bounds, target.closest('.chessboard').getBoundingClientRect(),
-        { width: dialog.offsetWidth, height: dialog.offsetHeight, cellSize },
-        { width: document.documentElement.clientWidth, height: window.innerHeight });
-      dialog.dataset.direction = placement.direction;
-      dialog.style.left = `${placement.left}px`;
-      dialog.style.top = `${placement.top}px`;
-    };
-    const outside = event => {
-      if (event.target !== dialog) return;
-      const bounds = dialog.getBoundingClientRect();
-      if (event.clientX < bounds.left || event.clientX > bounds.right
-          || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close('cancel');
-    };
-    return new Promise(resolve => {
-      dialog.addEventListener('close', () => {
-        window.removeEventListener('resize', position);
-        window.removeEventListener('scroll', position, true);
-        dialog.removeEventListener('click', outside);
-        target.focus({ preventScroll: true });
-        resolve(CHOICES.includes(dialog.returnValue) ? dialog.returnValue : null);
-      }, { once: true });
-      dialog.addEventListener('click', outside);
-      dialog.style.visibility = 'hidden';
-      dialog.showModal();
-      position();
-      dialog.style.visibility = '';
-      window.addEventListener('resize', position);
-      window.addEventListener('scroll', position, true);
-      dialog.querySelector('[value="Queen"]').focus({ preventScroll: true });
-    });
+  }
+
+  position(target) {
+    const bounds = target.getBoundingClientRect();
+    const cellSize = Math.max(44, Math.min(80, bounds.width));
+    this.dialog.style.setProperty('--promotion-size', `${cellSize}px`);
+    const placement = promotionMenuPosition(bounds, target.closest('.chessboard').getBoundingClientRect(),
+      { width: this.dialog.offsetWidth, height: this.dialog.offsetHeight, cellSize },
+      { width: document.documentElement.clientWidth, height: window.innerHeight });
+    this.dialog.dataset.direction = placement.direction;
+    this.dialog.style.left = `${placement.left}px`;
+    this.dialog.style.top = `${placement.top}px`;
+  }
+
+  cancelOutside(event) {
+    if (event.target !== this.dialog) return;
+    const bounds = this.dialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right
+        || event.clientY < bounds.top || event.clientY > bounds.bottom) this.dialog.close('cancel');
+  }
+
+  listen(target, position, outside, resolve) {
+    this.dialog.addEventListener('close', () => {
+      this.cleanup(position, outside);
+      target.focus({ preventScroll: true });
+      resolve(CHOICES.includes(this.dialog.returnValue) ? this.dialog.returnValue : null);
+    }, { once: true });
+    this.dialog.addEventListener('click', outside);
+  }
+
+  cleanup(position, outside) {
+    window.removeEventListener('resize', position);
+    window.removeEventListener('scroll', position, true);
+    this.dialog.removeEventListener('click', outside);
+  }
+
+  show(position) {
+    this.dialog.style.visibility = 'hidden';
+    this.dialog.showModal();
+    position();
+    this.dialog.style.visibility = '';
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    this.dialog.querySelector('[value="Queen"]').focus({ preventScroll: true });
   }
 }

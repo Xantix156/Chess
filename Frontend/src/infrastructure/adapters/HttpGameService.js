@@ -8,6 +8,7 @@ export class HttpGameService extends GameService {
 
   create(fen) { return this.request('/games', 'POST', { fen }); }
   get(id) { return this.request(`/games/${encodeURIComponent(id)}`); }
+  history(id) { return this.request(`/games/${encodeURIComponent(id)}/history`); }
   update(id, fen) { return this.request(`/games/${encodeURIComponent(id)}`, 'PUT', { fen }); }
   move(id, from, to, promotion) {
     return this.request(`/games/${encodeURIComponent(id)}/moves`, 'POST', { from, to, ...(promotion ? { promotion } : {}) });

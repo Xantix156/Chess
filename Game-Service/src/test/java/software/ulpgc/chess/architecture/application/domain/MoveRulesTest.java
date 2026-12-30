@@ -26,6 +26,28 @@ class MoveRulesTest {
         assertNotEquals(piece.color(), result.state().turn());
     }
 
+    @ParameterizedTest
+    @CsvSource({"WhiteRook,d7", "BlackRook,a4", "WhiteBishop,g7", "BlackBishop,a7",
+            "WhiteQueen,g4", "BlackQueen,f6"})
+    void slidingPiecesCanCaptureAtTheEndOfAClearPath(Piece piece, String to) {
+        Piece target = piece.color() == Color.White ? Piece.BlackPawn : Piece.WhitePawn;
+        Position position = position(piece.color(), "d4:" + piece, to + ":" + target);
+        Position result = rules.apply(position, move("d4", to));
+        assertEquals(piece, result.board().pieceAt(Square.at(to)));
+        assertNull(result.board().pieceAt(Square.at("d4")));
+        assertEquals(0, result.state().halfmoveClock());
+        assertEquals(target, position.board().pieceAt(Square.at(to)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"White,e4,e5,e6,BlackPawn", "Black,e5,e4,e3,WhitePawn"})
+    void kingCanEnterTheSquareInFrontOfAnEnemyPawn(Color turn, String from, String to, String pawnSquare, Piece pawn) {
+        Position position = position(turn, from + ":" + turn + "King", pawnSquare + ":" + pawn);
+        Position result = rules.apply(position, move(from, to));
+        assertEquals(position.board().pieceAt(Square.at(from)), result.board().pieceAt(Square.at(to)));
+        assertTrue(rules.legalDestinations(position, Square.at(from)).contains(Square.at(to)));
+    }
+
     @Test
     void pawnDoubleStepAndFollowingMoveUpdateState() {
         Position start = new Position(Board.initial(), state(Color.White));

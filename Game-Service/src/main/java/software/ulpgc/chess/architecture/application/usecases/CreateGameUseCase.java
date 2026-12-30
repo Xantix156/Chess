@@ -1,5 +1,6 @@
 package software.ulpgc.chess.architecture.application.usecases;
 
+import software.ulpgc.chess.architecture.application.Operation;
 import software.ulpgc.chess.architecture.application.model.Game;
 import software.ulpgc.chess.architecture.application.model.GameError;
 import software.ulpgc.chess.architecture.application.model.GameResult;
@@ -8,7 +9,7 @@ import software.ulpgc.chess.architecture.application.ports.GameIdGenerator;
 import software.ulpgc.chess.architecture.application.ports.GameRepository;
 import software.ulpgc.chess.architecture.application.ports.PositionDeserializer;
 
-public class CreateGameUseCase {
+public class CreateGameUseCase implements Operation<String, GameResult> {
     private final GameRepository repository;
     private final PositionDeserializer deserializer;
     private final GameIdGenerator idGenerator;

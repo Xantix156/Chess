@@ -12,6 +12,7 @@ import software.ulpgc.chess.architecture.application.usecases.UpdateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetLegalMovesUseCase;
 import software.ulpgc.chess.architecture.application.usecases.EvaluateGameUseCase;
+import software.ulpgc.chess.architecture.application.usecases.CheckMoveUseCase;
 import software.ulpgc.chess.architecture.application.domain.MoveRules;
 
 import java.net.URI;
@@ -39,13 +40,63 @@ class GameHttpServerTest {
                 new UpdateGameUseCase(repository, deserializer),
                 new MakeMoveUseCase(repository, new MoveRules()),
                 new GetLegalMovesUseCase(repository, new MoveRules()),
-                new EvaluateGameUseCase(new MoveRules())).start("127.0.0.1", 0);
+                new EvaluateGameUseCase(new MoveRules()),
+                new CheckMoveUseCase(repository, new MoveRules())).start("127.0.0.1", 0);
         baseUrl = "http://127.0.0.1:" + server.port();
     }
 
     @AfterAll
     void stopServer() {
         if (server != null) server.close();
+    }
+
+    @Test
+    void servesTheFrontendAndItsModulesFromTheSameServer() throws Exception {
+        var page = get("/");
+        assertEquals(200, page.statusCode());
+        assertTrue(page.headers().firstValue("Content-Type").orElseThrow().startsWith("text/html"));
+        assertTrue(page.body().contains("id=\"chessboard\""));
+        assertTrue(page.body().contains("src=\"/src/main.js\""));
+        assertEquals(page.body(), get("/?game=shared-id").body());
+
+        var css = get("/styles.css");
+        assertEquals(200, css.statusCode());
+        assertTrue(css.headers().firstValue("Content-Type").orElseThrow().startsWith("text/css"));
+        for (String module : new String[]{"main.js", "architecture/application/usecases/GameUseCases.js",
+                "infrastructure/adapters/HttpGameService.js", "infrastructure/adapters/ui/BoardView.js",
+                "infrastructure/adapters/ui/PromotionMenu.js", "infrastructure/adapters/ui/GameOutcomeView.js"}) {
+            var response = get("/src/" + module);
+            assertEquals(200, response.statusCode(), module);
+            assertTrue(response.headers().firstValue("Content-Type").orElseThrow().contains("javascript"), module);
+        }
+        for (String path : new String[]{"/pom.xml", "/server.mjs", "/package.json", "/test/server.test.js"}) {
+            assertEquals(404, get(path).statusCode(), path);
+        }
+    }
+
+    @Test
+    void frontendApiRoutesCreateMoveAndEditTheSameGamesAsTheOriginalApi() throws Exception {
+        var created = api("/api/games", "POST", "{\"fen\":\"" + INITIAL_FEN + "\"}");
+        assertEquals(201, created.statusCode());
+        String id = json(created).get("id").getAsString();
+        String path = "/api/games/" + id;
+        assertEquals(path, created.headers().firstValue("Location").orElseThrow());
+        assertEquals(json(get("/games/" + id)), json(get(path)));
+        assertEquals(2, json(get(path + "/moves?from=e2")).getAsJsonArray("destinations").size());
+        String move = "{\"from\":\"e2\",\"to\":\"e4\"}";
+        assertTrue(json(api(path + "/moves/check", "POST", move)).get("legal").getAsBoolean());
+        var moved = api(path + "/moves", "POST", move);
+        assertEquals(200, moved.statusCode());
+        assertEquals("Black", json(moved).getAsJsonObject("position").getAsJsonObject("state").get("turn").getAsString());
+        assertEquals(200, api(path, "PUT", "{\"fen\":\"" + INITIAL_FEN + "\"}").statusCode());
+        assertEquals(2, json(get(path + "/history")).getAsJsonArray("events").size());
+        assertEquals(json(get("/games/" + id)), json(get(path)));
+    }
+
+    private HttpResponse<String> api(String path, String method, String body) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create(baseUrl + path))
+                .timeout(Duration.ofSeconds(5)).header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     @Test
@@ -295,6 +346,68 @@ class GameHttpServerTest {
         assertEquals(200, reset.statusCode());
         assertEquals("IN_PROGRESS", json(reset).getAsJsonObject("outcome").get("status").getAsString());
         assertEquals(200, move(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json").statusCode());
+    }
+
+    @Test
+    void historyRecordsMovesAndPositionEditsWithoutLosingEarlierPositions() throws Exception {
+        String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        var empty = json(get("/games/" + id + "/history"));
+        assertEquals(INITIAL_FEN, empty.get("initialFen").getAsString());
+        assertEquals(0, empty.getAsJsonArray("events").size());
+        assertNotNull(java.time.Instant.parse(empty.get("createdAt").getAsString()));
+
+        assertEquals(200, move(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json").statusCode());
+        assertEquals(409, move(id, "{\"from\":\"d2\",\"to\":\"d4\"}", "application/json").statusCode());
+        assertEquals(200, put(id, "{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json").statusCode());
+        var history = json(get("/games/" + id + "/history"));
+        var events = history.getAsJsonArray("events");
+        assertEquals(2, events.size());
+        assertEquals("MOVE", events.get(0).getAsJsonObject().get("type").getAsString());
+        assertEquals("e4", events.get(0).getAsJsonObject().getAsJsonObject("move").get("to").getAsString());
+        assertEquals("POSITION_REPLACED", events.get(1).getAsJsonObject().get("type").getAsString());
+        assertTrue(events.get(1).getAsJsonObject().get("move").isJsonNull());
+        assertEquals(INITIAL_FEN, events.get(1).getAsJsonObject().get("fen").getAsString());
+        assertEquals(200, put(id, "{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json").statusCode());
+        assertEquals(history, json(get("/games/" + id + "/history")));
+        assertEquals(404, get("/games/missing/history").statusCode());
+    }
+
+    @Test
+    void checkingMovesIsReadOnlyAndReportsLegalityAndInputErrors() throws Exception {
+        String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        var before = json(get("/games/" + id));
+        var history = json(get("/games/" + id + "/history"));
+        var legal = check(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json");
+        assertEquals(200, legal.statusCode());
+        assertTrue(json(legal).get("legal").getAsBoolean());
+        assertTrue(json(legal).get("error").isJsonNull());
+        var illegal = check(id, "{\"from\":\"e2\",\"to\":\"e5\"}", "application/json");
+        assertEquals(200, illegal.statusCode());
+        assertFalse(json(illegal).get("legal").getAsBoolean());
+        assertEquals("INVALID_MOVE", json(illegal).get("error").getAsString());
+        assertEquals("WRONG_TURN", json(check(id, "{\"from\":\"e7\",\"to\":\"e5\"}", "application/json")).get("error").getAsString());
+        assertEquals(404, check("missing", "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json").statusCode());
+        assertEquals(400, check(id, "{", "application/json").statusCode());
+        assertEquals(400, check(id, "{\"from\":\"z9\",\"to\":\"e4\"}", "application/json").statusCode());
+        assertEquals(415, check(id, "{}", "text/plain").statusCode());
+        assertEquals(before, json(get("/games/" + id)));
+        assertEquals(history, json(get("/games/" + id + "/history")));
+    }
+
+    @Test
+    void checkingAProposedMoveAlsoRespectsTheEndOfTheGame() throws Exception {
+        String id = json(post("{\"fen\":\"7k/5Q2/5K2/8/8/8/8/8 b - - 0 1\"}", "application/json")).get("id").getAsString();
+        var result = check(id, "{\"from\":\"h8\",\"to\":\"g8\"}", "application/json");
+        assertEquals(200, result.statusCode());
+        assertFalse(json(result).get("legal").getAsBoolean());
+        assertEquals("GAME_FINISHED", json(result).get("error").getAsString());
+        assertEquals(0, json(get("/games/" + id + "/history")).getAsJsonArray("events").size());
+    }
+
+    private HttpResponse<String> check(String id, String body, String contentType) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/games/" + id + "/moves/check"))
+                .timeout(Duration.ofSeconds(5)).header("Content-Type", contentType)
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> move(String id, String body, String contentType) throws Exception {

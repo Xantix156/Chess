@@ -6,7 +6,7 @@ export function isGameFinished(game) {
   return game.outcome?.status === 'CHECKMATE' || game.outcome?.status === 'STALEMATE';
 }
 
-const SYMBOLS = {
+export const SYMBOLS = {
   WhitePawn: 'P', WhiteRook: 'R', WhiteKnight: 'N', WhiteBishop: 'B', WhiteQueen: 'Q', WhiteKing: 'K',
   BlackPawn: 'p', BlackRook: 'r', BlackKnight: 'n', BlackBishop: 'b', BlackQueen: 'q', BlackKing: 'k',
 };

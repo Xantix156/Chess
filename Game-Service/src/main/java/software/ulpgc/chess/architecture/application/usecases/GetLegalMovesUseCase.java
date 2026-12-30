@@ -1,5 +1,6 @@
 package software.ulpgc.chess.architecture.application.usecases;
 
+import software.ulpgc.chess.architecture.application.Operation;
 import software.ulpgc.chess.architecture.application.domain.InvalidMoveException;
 import software.ulpgc.chess.architecture.application.domain.MoveRules;
 import software.ulpgc.chess.architecture.application.model.GameError;
@@ -8,13 +9,20 @@ import software.ulpgc.chess.architecture.application.model.Square;
 import software.ulpgc.chess.architecture.application.ports.GameRepository;
 import java.util.List;
 
-public class GetLegalMovesUseCase {
+public class GetLegalMovesUseCase implements Operation<GetLegalMovesUseCase.Input, LegalMovesResult> {
+    public record Input(String id, Square from) {}
+
     private final GameRepository repository;
     private final MoveRules rules;
 
     public GetLegalMovesUseCase(GameRepository repository, MoveRules rules) {
         this.repository = repository;
         this.rules = rules;
+    }
+
+    @Override
+    public LegalMovesResult execute(Input input) {
+        return input == null ? LegalMovesResult.failure(GameError.INVALID_MOVE) : execute(input.id(), input.from());
     }
 
     public LegalMovesResult execute(String id, Square from) {

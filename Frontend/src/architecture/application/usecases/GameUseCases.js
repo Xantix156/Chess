@@ -36,6 +36,12 @@ export class GameUseCases {
     catch (error) { return { game: null, error: { code: error.code || 'UNKNOWN_ERROR', message: error.message } }; }
   }
 
+  async history(id) {
+    if (!id?.trim()) return { history: null, error: { code: 'INVALID_INPUT', message: 'Primero crea una partida.' } };
+    try { return { history: await this.service.history(id.trim()), error: null }; }
+    catch (error) { return { history: null, error: { code: error.code || 'UNKNOWN_ERROR', message: error.message } }; }
+  }
+
   async legalMoves(id, from) {
     if (!id?.trim() || !/^[a-h][1-8]$/.test(from || '')) {
       return { destinations: [], error: { code: 'INVALID_INPUT', message: 'Selecciona una pieza de una partida.' } };

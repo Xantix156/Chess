@@ -4,6 +4,7 @@ import { GameUseCases } from '../src/architecture/application/usecases/GameUseCa
 import { initialPosition, GameServiceError } from '../src/architecture/application/model/position.js';
 import { HttpGameService } from '../src/infrastructure/adapters/HttpGameService.js';
 import { GameView } from '../src/infrastructure/adapters/ui/GameView.js';
+import { GameHints } from '../src/infrastructure/adapters/ui/GameHints.js';
 
 test('legal destinations use GET and do not change the game', async () => {
   const service = new HttpGameService('/api', async (url, options) => {
@@ -34,10 +35,10 @@ test('late hint responses cannot overwrite a new selection or restore cancelled 
   const shown = [];
   const view = Object.assign(Object.create(GameView.prototype), {
     game: { id: 'game', position: initialPosition() }, selected: 'e2', busy: false,
-    destinations: [], hintRequest: 0,
     board: { showDestinations(destinations) { shown.push(destinations); } },
     useCases: { legalMoves() { return new Promise(resolve => pending.push(resolve)); } },
   });
+  view.hints = new GameHints(view);
   const first = view.loadHints();
   view.clearHints();
   view.selected = 'b1';
