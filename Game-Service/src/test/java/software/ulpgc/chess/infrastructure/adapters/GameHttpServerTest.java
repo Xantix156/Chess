@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import software.ulpgc.chess.architecture.application.usecases.CreateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetGameUseCase;
-import software.ulpgc.chess.architecture.application.usecases.UpdateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetLegalMovesUseCase;
 import software.ulpgc.chess.architecture.application.usecases.EvaluateGameUseCase;
@@ -37,7 +36,6 @@ class GameHttpServerTest {
         var deserializer = new FenPositionDeserializer(new FenBoardDeserializer(), new FenStateDeserializer());
         var create = new CreateGameUseCase(repository, deserializer, new UuidGameIdGenerator());
         server = new GameHttpServer(create, new GetGameUseCase(repository),
-                new UpdateGameUseCase(repository, deserializer),
                 new MakeMoveUseCase(repository, new MoveRules()),
                 new GetLegalMovesUseCase(repository, new MoveRules()),
                 new EvaluateGameUseCase(new MoveRules()),
@@ -75,7 +73,7 @@ class GameHttpServerTest {
     }
 
     @Test
-    void frontendApiRoutesCreateMoveAndEditTheSameGamesAsTheOriginalApi() throws Exception {
+    void frontendApiRoutesCreateAndMoveTheSameGamesAsTheOriginalApi() throws Exception {
         var created = api("/api/games", "POST", "{\"fen\":\"" + INITIAL_FEN + "\"}");
         assertEquals(201, created.statusCode());
         String id = json(created).get("id").getAsString();
@@ -88,8 +86,7 @@ class GameHttpServerTest {
         var moved = api(path + "/moves", "POST", move);
         assertEquals(200, moved.statusCode());
         assertEquals("Black", json(moved).getAsJsonObject("position").getAsJsonObject("state").get("turn").getAsString());
-        assertEquals(200, api(path, "PUT", "{\"fen\":\"" + INITIAL_FEN + "\"}").statusCode());
-        assertEquals(2, json(get(path + "/history")).getAsJsonArray("events").size());
+        assertEquals(1, json(get(path + "/history")).getAsJsonArray("events").size());
         assertEquals(json(get("/games/" + id)), json(get(path)));
     }
 
@@ -184,29 +181,17 @@ class GameHttpServerTest {
     }
 
     @Test
-    void updatesAndRetrievesTheSameGameWithoutChangingOtherGames() throws Exception {
+    void putIsUnavailableAndPreservesTheGameAndHistory() throws Exception {
         String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
-        String otherId = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
+        assertEquals(200, move(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json").statusCode());
+        var before = json(get("/games/" + id));
+        var history = json(get("/games/" + id + "/history"));
         String body = "{\"fen\":\"7k/8/8/3p4/4P3/8/8/K7 b - - 0 12\"}";
-        var updated = put(id, body, "application/json");
-        assertEquals(200, updated.statusCode());
-        assertEquals(id, json(updated).get("id").getAsString());
-        assertEquals(json(updated), json(get("/games/" + id)));
-        assertEquals(4, json(updated).getAsJsonObject("position").getAsJsonObject("board").size());
-        assertEquals("Black", json(updated).getAsJsonObject("position").getAsJsonObject("state").get("turn").getAsString());
-        assertEquals(json(updated), json(put(id, body, "application/json")));
-        assertEquals(32, json(get("/games/" + otherId)).getAsJsonObject("position").getAsJsonObject("board").size());
-    }
-
-    @Test
-    void failedUpdatePreservesThePreviousPosition() throws Exception {
-        String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
-        for (String body : new String[]{"{}", "{\"fen\":\"invalid\"}", "{"}) {
-            assertEquals(400, put(id, body, "application/json").statusCode());
+        for (String prefix : new String[]{"", "/api"}) {
+            assertEquals(404, api(prefix + "/games/" + id, "PUT", body).statusCode());
+            assertEquals(before, json(get(prefix + "/games/" + id)));
+            assertEquals(history, json(get(prefix + "/games/" + id + "/history")));
         }
-        assertEquals(415, put(id, "text", "text/plain").statusCode());
-        assertEquals(404, put("missing", "{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json").statusCode());
-        assertEquals(32, json(get("/games/" + id)).getAsJsonObject("position").getAsJsonObject("board").size());
     }
 
     @Test
@@ -335,21 +320,18 @@ class GameHttpServerTest {
     }
 
     @Test
-    void loadedStalemateIsADrawAndReplacingFenReevaluatesTheGame() throws Exception {
+    void loadedStalemateIsADrawAndRejectsFurtherMoves() throws Exception {
         String id = json(post("{\"fen\":\"7k/5Q2/5K2/8/8/8/8/8 b - - 0 1\"}", "application/json")).get("id").getAsString();
         var outcome = json(get("/games/" + id)).getAsJsonObject("outcome");
         assertEquals("STALEMATE", outcome.get("status").getAsString());
         assertTrue(outcome.get("winner").isJsonNull());
         assertTrue(outcome.get("checkedKing").isJsonNull());
         assertEquals(409, move(id, "{\"from\":\"h8\",\"to\":\"g8\"}", "application/json").statusCode());
-        var reset = put(id, "{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json");
-        assertEquals(200, reset.statusCode());
-        assertEquals("IN_PROGRESS", json(reset).getAsJsonObject("outcome").get("status").getAsString());
-        assertEquals(200, move(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json").statusCode());
+        assertEquals(outcome, json(get("/games/" + id)).getAsJsonObject("outcome"));
     }
 
     @Test
-    void historyRecordsMovesAndPositionEditsWithoutLosingEarlierPositions() throws Exception {
+    void historyRecordsOnlyAcceptedMovesWithoutLosingEarlierPositions() throws Exception {
         String id = json(post("{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json")).get("id").getAsString();
         var empty = json(get("/games/" + id + "/history"));
         assertEquals(INITIAL_FEN, empty.get("initialFen").getAsString());
@@ -358,16 +340,16 @@ class GameHttpServerTest {
 
         assertEquals(200, move(id, "{\"from\":\"e2\",\"to\":\"e4\"}", "application/json").statusCode());
         assertEquals(409, move(id, "{\"from\":\"d2\",\"to\":\"d4\"}", "application/json").statusCode());
-        assertEquals(200, put(id, "{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json").statusCode());
+        assertEquals(200, move(id, "{\"from\":\"e7\",\"to\":\"e5\"}", "application/json").statusCode());
         var history = json(get("/games/" + id + "/history"));
         var events = history.getAsJsonArray("events");
         assertEquals(2, events.size());
         assertEquals("MOVE", events.get(0).getAsJsonObject().get("type").getAsString());
         assertEquals("e4", events.get(0).getAsJsonObject().getAsJsonObject("move").get("to").getAsString());
-        assertEquals("POSITION_REPLACED", events.get(1).getAsJsonObject().get("type").getAsString());
-        assertTrue(events.get(1).getAsJsonObject().get("move").isJsonNull());
-        assertEquals(INITIAL_FEN, events.get(1).getAsJsonObject().get("fen").getAsString());
-        assertEquals(200, put(id, "{\"fen\":\"" + INITIAL_FEN + "\"}", "application/json").statusCode());
+        assertEquals("MOVE", events.get(1).getAsJsonObject().get("type").getAsString());
+        assertEquals("e5", events.get(1).getAsJsonObject().getAsJsonObject("move").get("to").getAsString());
+        assertEquals("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
+                events.get(1).getAsJsonObject().get("fen").getAsString());
         assertEquals(history, json(get("/games/" + id + "/history")));
         assertEquals(404, get("/games/missing/history").statusCode());
     }
@@ -414,12 +396,6 @@ class GameHttpServerTest {
         return client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/games/" + id + "/moves"))
                 .timeout(Duration.ofSeconds(5)).header("Content-Type", contentType)
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private HttpResponse<String> put(String id, String body, String contentType) throws Exception {
-        return client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/games/" + id))
-                .timeout(Duration.ofSeconds(5)).header("Content-Type", contentType)
-                .PUT(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> post(String body, String contentType) throws Exception {

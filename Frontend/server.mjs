@@ -25,7 +25,7 @@ export function createFrontendServer({ backendUrl = 'http://127.0.0.1:7070' } = 
           const upstream = await fetch(target, {
             method: request.method,
             headers: { Accept: 'application/json', 'Content-Type': request.headers['content-type'] || 'application/json' },
-            ...(['POST', 'PUT'].includes(request.method) ? { body: Buffer.concat(chunks) } : {}),
+            ...(request.method === 'POST' ? { body: Buffer.concat(chunks) } : {}),
             signal: AbortSignal.timeout(6000), redirect: 'manual',
           });
           const headers = { 'Content-Type': upstream.headers.get('content-type') || 'application/json' };

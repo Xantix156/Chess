@@ -7,7 +7,6 @@ import io.javalin.config.JavalinConfig;
 import io.javalin.http.staticfiles.Location;
 import software.ulpgc.chess.architecture.application.usecases.CreateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetGameUseCase;
-import software.ulpgc.chess.architecture.application.usecases.UpdateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetLegalMovesUseCase;
 import software.ulpgc.chess.architecture.application.usecases.EvaluateGameUseCase;
@@ -16,11 +15,11 @@ import software.ulpgc.chess.architecture.application.usecases.CheckMoveUseCase;
 public class GameHttpServer implements AutoCloseable {
     private final Javalin application;
 
-    public GameHttpServer(CreateGameUseCase createGame, GetGameUseCase getGame, UpdateGameUseCase updateGame,
+    public GameHttpServer(CreateGameUseCase createGame, GetGameUseCase getGame,
                           MakeMoveUseCase makeMove, GetLegalMovesUseCase getLegalMoves, EvaluateGameUseCase evaluateGame,
                           CheckMoveUseCase checkMove) {
         GameJson json = new GameJson(new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create());
-        GameHttpController controller = new GameHttpController(createGame, getGame, updateGame, makeMove, getLegalMoves,
+        GameHttpController controller = new GameHttpController(createGame, getGame, makeMove, getLegalMoves,
                 evaluateGame, checkMove, json);
         application = Javalin.create(config -> configure(config, controller));
     }
@@ -52,7 +51,6 @@ public class GameHttpServer implements AutoCloseable {
     private static void routes(JavalinConfig config, GameHttpController controller, String prefix) {
         config.routes.post(prefix + "/games", controller::create);
         config.routes.get(prefix + "/games/{id}", controller::get);
-        config.routes.put(prefix + "/games/{id}", controller::update);
         config.routes.post(prefix + "/games/{id}/moves", controller::move);
         config.routes.get(prefix + "/games/{id}/moves", controller::legalMoves);
         config.routes.get(prefix + "/games/{id}/history", controller::history);

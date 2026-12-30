@@ -17,20 +17,20 @@ import static java.nio.file.StandardOpenOption.WRITE;
 
 public class FileGameStore implements GameStore {
     private static final ConcurrentHashMap<Path, Object> JVM_LOCKS = new ConcurrentHashMap<>();
-    private final Path root;
+    private final GameFiles files;
     private final Object jvmLock;
     private final AtomicGameFile snapshots = new AtomicGameFile();
 
     public FileGameStore(Path root) {
-        this.root = root.toAbsolutePath().normalize();
-        this.jvmLock = JVM_LOCKS.computeIfAbsent(this.root, ignored -> new Object());
+        this.files = new GameFiles(root);
+        this.jvmLock = JVM_LOCKS.computeIfAbsent(files.root(), ignored -> new Object());
     }
 
     @Override
     public Optional<String> load(String id) {
-        if (!valid(id)) return Optional.empty();
+        if (!files.valid(id)) return Optional.empty();
         try {
-            return read(file(id));
+            return read(files.pgn(id));
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
@@ -46,7 +46,7 @@ public class FileGameStore implements GameStore {
 
     @Override
     public Optional<String> update(String id, UnaryOperator<String> change) {
-        if (!valid(id)) return Optional.empty();
+        if (!files.valid(id)) return Optional.empty();
         return locked(id, path -> {
             Optional<String> previous = read(path);
             if (previous.isEmpty()) return Optional.empty();
@@ -57,10 +57,10 @@ public class FileGameStore implements GameStore {
     }
 
     private Optional<String> locked(String id, FileOperation operation) {
-        if (!valid(id)) throw new IllegalArgumentException("Invalid game identifier");
+        if (!files.valid(id)) throw new IllegalArgumentException("Invalid game identifier");
         synchronized (jvmLock) {
             try {
-                return withFileLock(file(id), id, operation);
+                return withFileLock(files.pgn(id), id, operation);
             } catch (IOException exception) {
                 throw new UncheckedIOException(exception);
             }
@@ -79,14 +79,6 @@ public class FileGameStore implements GameStore {
     private Optional<String> read(Path path) throws IOException {
         if (!Files.exists(path)) return Optional.empty();
         return Optional.of(Files.readString(path, StandardCharsets.UTF_8));
-    }
-
-    private Path file(String id) {
-        return root.resolve(id.substring(0, Math.min(2, id.length()))).resolve(id + ".json");
-    }
-
-    private boolean valid(String id) {
-        return id != null && id.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
     }
 
     @FunctionalInterface

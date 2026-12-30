@@ -1,9 +1,7 @@
 package software.ulpgc.chess.infrastructure.adapters.persistence;
 
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.google.gson.Strictness;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import software.ulpgc.chess.architecture.application.domain.MoveRules;
@@ -15,6 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -42,6 +41,10 @@ class PersistentGameHttpTest {
             history = json(send(base + "/games/" + id + "/history", "GET", ""));
             assertEquals("CHECKMATE", before.getAsJsonObject("outcome").get("status").getAsString());
             assertEquals(4, history.getAsJsonArray("events").size());
+            String pgn = Files.readString(directory.resolve(id.substring(0, 2)).resolve(id + ".pgn"));
+            assertTrue(pgn.contains("[Result \"0-1\"]"));
+            assertTrue(pgn.contains("Qh4#"));
+            assertTrue(pgn.stripTrailing().endsWith("0-1"));
         }
 
         try (GameHttpServer restarted = server()) {
@@ -56,12 +59,10 @@ class PersistentGameHttpTest {
 
     private GameHttpServer server() {
         var positions = new FenPositionDeserializer(new FenBoardDeserializer(), new FenStateDeserializer());
-        var gson = new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create();
-        var repository = new StoredGameRepository(new FileGameStore(directory), new JsonGameSerializer(gson),
-                new JsonGameDeserializer(gson, positions));
+        var repository = GamePersistence.open(directory, positions);
         var rules = new MoveRules();
         return new GameHttpServer(new CreateGameUseCase(repository, positions, new UuidGameIdGenerator()),
-                new GetGameUseCase(repository), new UpdateGameUseCase(repository, positions),
+                new GetGameUseCase(repository),
                 new MakeMoveUseCase(repository, rules), new GetLegalMovesUseCase(repository, rules),
                 new EvaluateGameUseCase(rules), new CheckMoveUseCase(repository, rules)).start("127.0.0.1", 0);
     }

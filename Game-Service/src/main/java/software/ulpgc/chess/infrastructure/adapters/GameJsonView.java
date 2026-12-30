@@ -46,12 +46,12 @@ final class GameJsonView {
     }
 
     private HistoryEventResponse event(int index, GameEvent event) {
-        return new HistoryEventResponse(index, event.type(), move(event.move()),
+        return new HistoryEventResponse(index, "MOVE", move(event.move()),
                 positions.serialize(event.position()), event.occurredAt().toString());
     }
 
     private MoveResponse move(Move move) {
-        return move == null ? null : new MoveResponse(coordinate(move.from()), coordinate(move.to()),
+        return new MoveResponse(coordinate(move.from()), coordinate(move.to()),
                 move.promotion() == null ? null : move.promotion().name());
     }
 
@@ -61,7 +61,7 @@ final class GameJsonView {
 
     private record MoveResponse(String from, String to, String promotion) {}
     private record HistoryResponse(String id, String createdAt, String initialFen, List<HistoryEventResponse> events) {}
-    private record HistoryEventResponse(int index, GameEvent.Type type, MoveResponse move, String fen, String occurredAt) {}
+    private record HistoryEventResponse(int index, String type, MoveResponse move, String fen, String occurredAt) {}
     private record GameResponse(String id, PositionResponse position, OutcomeResponse outcome) {}
     private record OutcomeResponse(GameStatus status, Color winner, String checkedKing) {}
     private record PositionResponse(Map<String, Piece> board, StateResponse state) {}

@@ -29,12 +29,11 @@ test('proxy forwards method, path, JSON, status and response', async context => 
   });
   const backendUrl = await listen(backend, context);
   const url = await listen(createFrontendServer({ backendUrl }), context);
-  for (const method of ['POST', 'PUT']) {
-    const path = method === 'POST' ? '/games' : '/games/game-1';
-    const response = await fetch(url + '/api' + path, { method,
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fen: 'position' }) });
-    assert.equal(response.status, method === 'POST' ? 201 : 200);
-    assert.deepEqual(await response.json(), { method, path, body: { fen: 'position' } });
+  for (const [path, body] of [['/games', { fen: 'position' }], ['/games/game-1/moves', { from: 'e2', to: 'e4' }]]) {
+    const response = await fetch(url + '/api' + path, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), { method: 'POST', path, body });
   }
   const unusualPath = await fetch(url + '/api//example.com/test');
   assert.deepEqual(await unusualPath.json(), { method: 'GET', path: '//example.com/test', body: null });

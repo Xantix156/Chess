@@ -1,8 +1,5 @@
 package software.ulpgc.chess.infrastructure.adapters.persistence;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.Strictness;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,6 +9,7 @@ import software.ulpgc.chess.architecture.application.model.*;
 import software.ulpgc.chess.architecture.application.ports.GameRepository;
 import software.ulpgc.chess.architecture.application.usecases.*;
 import software.ulpgc.chess.infrastructure.adapters.*;
+import software.ulpgc.chess.infrastructure.adapters.persistence.pgn.PgnGameDeserializer;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,24 +22,23 @@ import static org.junit.jupiter.api.Assertions.*;
 class FileGameRepositoryTest {
     private static final String INITIAL = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     @TempDir Path directory;
-    private final Gson gson = new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create();
     private final FenPositionDeserializer positions = new FenPositionDeserializer(new FenBoardDeserializer(), new FenStateDeserializer());
 
     @Test
-    void restoresDatesMovesAndReplacedPositionsWithANewRepositoryInstance() {
+    void restoresDatesMovesAndPositionsWithANewRepositoryInstance() {
         GameRepository repository = repository();
         Game original = new Game("game-1", positions.deserialize(INITIAL));
         repository.save(original);
         Game played = new MakeMoveUseCase(repository, new MoveRules()).execute("game-1", move("e2", "e4")).game();
-        Game edited = new UpdateGameUseCase(repository, positions).execute("game-1", INITIAL).game();
+        Game continued = new MakeMoveUseCase(repository, new MoveRules()).execute("game-1", move("e7", "e5")).game();
         Game restored = repository().findById("game-1").orElseThrow();
 
-        assertEquals(edited, restored);
+        assertEquals(continued, restored);
         assertEquals(original.createdAt(), restored.createdAt());
         assertEquals(2, restored.history().size());
         assertEquals(played.position(), restored.positions().get(1));
-        assertEquals(original.position(), restored.position());
-        assertEquals(1, restored.moves().size());
+        assertEquals(original.position(), restored.initialPosition());
+        assertEquals(2, restored.moves().size());
     }
 
     @ParameterizedTest
@@ -74,7 +71,7 @@ class FileGameRepositoryTest {
         assertEquals(before, store.load("game-1").orElseThrow());
 
         var broken = new StoredGameRepository(store, game -> { throw new IllegalStateException("Cannot serialize"); },
-                new JsonGameDeserializer(gson, positions));
+                new PgnGameDeserializer(positions, new MoveRules()));
         assertEquals(GameError.INTERNAL_ERROR,
                 new MakeMoveUseCase(broken, new MoveRules()).execute("game-1", move("e2", "e4")).error());
         assertEquals(before, store.load("game-1").orElseThrow());
@@ -103,7 +100,7 @@ class FileGameRepositoryTest {
     @Test
     void corruptOrUnsupportedFilesAreReportedWithoutBeingOverwritten() {
         FileGameStore store = new FileGameStore(directory);
-        for (String invalid : new String[]{"{", "{}", "{\"version\":2,\"history\":[]}"}) {
+        for (String invalid : new String[]{"{", "{}", "[Event \"Incomplete\"]", "1. e4 *"}) {
             store.save("broken", invalid);
             assertEquals(GameError.INTERNAL_ERROR, new GetGameUseCase(repository()).execute("broken").error());
             assertEquals(GameError.INTERNAL_ERROR,
@@ -123,7 +120,7 @@ class FileGameRepositoryTest {
             assertThrows(IllegalArgumentException.class, () -> store.save(id, "data"));
         }
         try (var files = Files.walk(directory)) {
-            assertTrue(files.noneMatch(path -> path.toString().endsWith(".json") || path.toString().endsWith(".tmp")));
+            assertTrue(files.noneMatch(path -> path.toString().endsWith(".pgn") || path.toString().endsWith(".json") || path.toString().endsWith(".tmp")));
         }
     }
 
@@ -131,16 +128,14 @@ class FileGameRepositoryTest {
     void anUnavailableStorageDirectoryIsAnApplicationError() throws Exception {
         Path unavailable = directory.resolve("not-a-directory");
         Files.writeString(unavailable, "existing file");
-        var broken = new StoredGameRepository(new FileGameStore(unavailable), new JsonGameSerializer(gson),
-                new JsonGameDeserializer(gson, positions));
+        var broken = GamePersistence.open(unavailable, positions);
         assertEquals(GameError.INTERNAL_ERROR,
                 new CreateGameUseCase(broken, positions, () -> "game-1").execute(INITIAL).error());
         assertEquals("existing file", Files.readString(unavailable));
     }
 
     private GameRepository repository() {
-        return new StoredGameRepository(new FileGameStore(directory), new JsonGameSerializer(gson),
-                new JsonGameDeserializer(gson, positions));
+        return GamePersistence.open(directory, positions);
     }
 
     private Move move(String from, String to) {

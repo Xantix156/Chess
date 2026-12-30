@@ -54,17 +54,10 @@ class GameHistoryTest {
     }
 
     @Test
-    void positionReplacementsKeepHistoryAndRepeatedEditsAreIdempotent() {
-        Move move = move("e2", "e4");
-        Game played = new Game("game-1", initial).add(move, position -> rules.apply(position, move));
-        Game reset = played.replacePosition(initial);
-        assertEquals(2, reset.history().size());
-        assertEquals(GameEvent.Type.POSITION_REPLACED, reset.history().getLast().type());
-        assertNull(reset.history().getLast().move());
-        assertEquals(List.of(move), reset.moves());
-        assertSame(initial, reset.position());
-        assertSame(reset, reset.replacePosition(initial));
-        assertEquals(1, played.history().size());
+    void historyEventsRequireAMoveAndItsResultingPosition() {
+        var time = java.time.Instant.now();
+        assertThrows(NullPointerException.class, () -> new GameEvent(null, initial, time));
+        assertThrows(NullPointerException.class, () -> new GameEvent(move("e2", "e4"), null, time));
     }
 
     private Move move(String from, String to) {

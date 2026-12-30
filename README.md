@@ -72,7 +72,6 @@ Game-Service/
           GetGameUseCase.java
           GetLegalMovesUseCase.java
           EvaluateGameUseCase.java
-          UpdateGameUseCase.java
           MakeMoveUseCase.java
           CheckMoveUseCase.java
     infrastructure/
@@ -91,12 +90,26 @@ Game-Service/
         GameHttpServer.java
         JavalinContextInput.java
         persistence/
+          GamePersistence.java
+          GameFiles.java
           FileGameStore.java
           AtomicGameFile.java
           StoredGameRepository.java
-          JsonGameSerializer.java
-          JsonGameDeserializer.java
-          StoredGame.java
+          pgn/
+            PgnGameSerializer.java
+            PgnGameDeserializer.java
+            SanNotation.java
+            SanMoveParser.java
+            SanDisambiguation.java
+            PgnSquares.java
+            PgnTags.java
+            PgnDocument.java
+            PgnTokens.java
+            PgnMoveText.java
+            PgnMoveMetadata.java
+            PgnHistoryReader.java
+            PgnResult.java
+            PgnLines.java
 ```
 
 - `architecture.application.model`: datos y estado de ajedrez. `Board` contiene
@@ -104,7 +117,7 @@ Game-Service/
   `Game` conserva ID, fecha de creacion, posicion inicial e historial inmutable
   de `GameEvent`. `position()` obtiene la ultima posicion y `moves()` las
   jugadas. Implementa `Iterable<Position>` para recorrer la posicion inicial y
-  cada posicion posterior, incluidas las sustituciones explicitas mediante PUT.
+  cada posicion posterior a una jugada aceptada.
 - `architecture.application.ports`: contratos para interactuar con el nucleo.
 - `architecture.application.domain`: `MoveRules` coordina la validacion y
   aplicacion de jugadas. Delega la geometria de cada pieza en las seis clases
@@ -130,8 +143,7 @@ Game-Service/
 - `architecture.application.usecases`: coordinacion de cada operacion mediante
   el dominio y los puertos, y gestion de sus errores recuperables.
   `CreateGameUseCase` interpreta una posicion, obtiene un identificador y guarda
-  la partida. `GetGameUseCase` busca por identificador y `UpdateGameUseCase`
-  reemplaza la posicion de una partida existente conservando su ID. Devuelven un
+  la partida. `GetGameUseCase` busca por identificador. Devuelven un
   `GameResult` con la partida o un `GameError`, sin codigos HTTP.
   `MakeMoveUseCase` aplica las reglas a la posicion actual y guarda el resultado
   mediante la operacion atomica `GameRepository.update`.
@@ -193,7 +205,7 @@ Abrir `http://127.0.0.1:7070/` para acceder al tablero. El mismo servidor sirve
 la interfaz y las peticiones de la API; basta ejecutar `Main` en IntelliJ o el
 comando Maven anterior. No es necesario arrancar Node. Se puede detener con
 `Ctrl+C`. No necesita base de datos: por defecto guarda partidas e historial
-en archivos JSON y los recupera al volver a arrancar.
+en archivos PGN y los recupera al volver a arrancar.
 
 La configuracion se obtiene de las variables de entorno `GAME_SERVICE_HOST`
 (por defecto `127.0.0.1`) y `GAME_SERVICE_PORT` (por defecto `7070`). Por ejemplo,
@@ -225,14 +237,41 @@ $env:GAME_DATA_DIR = Join-Path (Get-Location) "data/games"
 mvn -pl Game-Service compile exec:exec
 ```
 
-`Main` selecciona e inyecta el repositorio. Con `files`, `StoredGameRepository`
-implementa `GameRepository` usando los puertos `GameStore`, `GameSerializer` y
-`GameDeserializer`. Los adaptadores JSON guardan una version de formato, ID,
-fechas UTC, FEN inicial y cada evento con su movimiento y FEN resultante.
-Se conservan promociones, permisos de enroque, casilla al paso y contadores.
+`Main` selecciona e inyecta el repositorio. Con `files`, `GamePersistence`
+construye `StoredGameRepository` usando los puertos `GameStore`, `GameSerializer`
+y `GameDeserializer`. `PgnGameSerializer` y `PgnGameDeserializer` guardan y
+reconstruyen la partida en PGN; el nucleo sigue sin conocer el formato.
+
+Cada partida se guarda como `data/games/{prefijo}/{id}.pgn`, utilizando las
+siete cabeceras estandar y movimientos SAN: capturas, desambiguacion entre
+piezas, enroques, promociones, jaque y mate. El resultado es `*` mientras sigue
+en curso, `1-0` o `0-1` en mate y `1/2-1/2` en ahogado. Los jugadores figuran
+como `?`, porque todavia no se modelan jugadores registrados.
+Referencia: [especificacion PGN](https://www.saremba.de/chessgml/standards/pgn/pgn-complete.htm).
+
+Una posicion inicial diferente se conserva mediante `SetUp` y `FEN`. Al leer
+se reproducen las jugadas con las reglas del dominio para reconstruir tablero,
+turnos, derechos de enroque, captura al paso y contadores. El contrato HTTP
+continua utilizando JSON y las flechas del frontend siguen recibiendo el
+mismo historial de posiciones.
+
+Para recuperar exactamente ID, fechas y eventos se utilizan etiquetas
+suplementarias (`GameId`, `CreatedAt`, `StorageVersion`, `PlyCount`)
+y comentarios PGN con `[%timestamp ...]`. Una promocion a dama elegida por
+defecto incluye `[%promotion default]`, para conservar tambien ese dato original.
+Los lectores PGN generales pueden ignorar estos metadatos de la aplicacion.
+
+Cada archivo contiene una sola partida y su secuencia continua de movimientos.
+El lector de persistencia esta pensado para los archivos generados por la
+aplicacion: no hay todavia un endpoint de importacion general de PGN ni soporte
+de variantes RAV. Un archivo con varias partidas se rechaza para evitar perder
+parte del historial.
+
+La persistencia solo lee y escribe `.pgn`. Los archivos `.json` antiguos se
+ignoran y no se migran ni se borran. Un PGN danado produce un error de lectura.
 
 `FileGameStore` crea las carpetas necesarias y distribuye los archivos segun
-los dos primeros caracteres del ID. Guarda primero un archivo temporal y lo
+los dos primeros caracteres del ID, calculados por `GameFiles`. Guarda primero un archivo temporal y lo
 sustituye mediante movimiento atomico, delegado en `AtomicGameFile`. La actualizacion mantiene un bloqueo
 de archivo durante lectura, validacion y escritura. Un fallo de validacion o
 serializacion conserva el contenido anterior. Si el sistema de archivos no
@@ -263,7 +302,7 @@ de identificador ni editor FEN; la partida se recupera mediante su enlace.
 La flecha izquierda muestra la posicion anterior y la derecha la siguiente.
 Se desactivan al llegar al inicio o a la posicion actual, y ambas estan
 desactivadas si todavia no hay movimientos. El contador indica la posicion
-mostrada respecto al total. La revision es local: nunca envia PUT ni jugadas
+mostrada respecto al total. La revision es local: nunca envia jugadas
 al servidor. Para continuar jugando hay que volver al ultimo movimiento.
 
 La interfaz usa un tema oscuro con fondo azul noche, paneles azul marino,
@@ -361,7 +400,7 @@ flowchart LR
     PORT --> HTTP[Adaptador HTTP]
     HTTP -->|HTTP JSON /api/games| API[Game Service: 7070]
     API --> REPO[Puerto GameRepository]
-    REPO --> FILES[(Archivos JSON: predeterminado)]
+    REPO --> FILES[(Archivos PGN: predeterminado)]
     REPO -. GAME_STORAGE=memory .-> MEMORY[(Repositorio en memoria)]
 ```
 
@@ -456,22 +495,6 @@ Respuesta: `201 Created`, con un identificador UUID generado por el servidor:
 
 La cabecera `Location` contiene `/games/{id}`.
 
-### Actualizar partida
-
-`PUT /games/{id}`, con `Content-Type: application/json`, recibe el mismo cuerpo
-con `fen` que el POST. Devuelve `200 OK` con la partida completa en el formato
-del GET. Conserva el identificador y reemplaza tablero y estado, sin crear una
-partida si el ID no existe. Si la lectura de la nueva posicion falla, no se
-sobrescribe la posicion anterior. Repetir la misma peticion produce la misma
-posicion; no se aplica como un movimiento ni incrementa contadores.
-Si la posicion cambia se registra un evento `POSITION_REPLACED` con su fecha,
-sin borrar jugadas anteriores. Repetir el mismo PUT no crea eventos adicionales.
-
-Se usa para cargar o reproducir posiciones, no para validar jugadas. Las
-actualizaciones concurrentes no tienen control de version: prevalece la
-ultima escritura. Cada sustitucion es atomica respecto de otros PUT y
-movimientos de esa partida.
-
 ### Consultar destinos legales
 
 `GET /games/{id}/moves?from=e2` devuelve `200 OK`:
@@ -507,9 +530,9 @@ vuelve a validar contra la posicion actual.
 }
 ```
 
-Los indices empiezan en uno y cuentan eventos, no numeros de jugada. Los
-eventos `POSITION_REPLACED` tienen `move: null` y permiten consultar tambien
-las sustituciones hechas desde el editor. Una partida nueva tiene `events: []`.
+Los indices empiezan en uno y cuentan movimientos individuales de cada color,
+no numeros de jugada completos. Todos los eventos tienen tipo `MOVE` y contienen
+una jugada y su posicion resultante. Una partida nueva tiene `events: []`.
 Una partida inexistente devuelve `404`; un fallo de lectura devuelve `500`.
 La respuesta permite reconstruir la secuencia de posiciones sin modificarla.
 
@@ -632,7 +655,7 @@ nombres de los enums del modelo. La captura al paso se representa con una
 coordenada como `e3`, o `null` si no existe. La estructura JSON se define en
 DTO del adaptador `GameJson`, sin serializar directamente el mapa de `Board`.
 
-`outcome` se calcula sobre la misma posicion devuelta por GET, PUT y POST
+`outcome` se calcula sobre la misma posicion devuelta por GET y POST
 de movimientos; no se almacena una copia que pueda quedar desactualizada:
 
 | `status` | Significado |
@@ -649,8 +672,8 @@ turno y las jugadas especiales, no solo las salidas del rey.
 Tras mate o ahogado, POST de movimientos devuelve `409 GAME_FINISHED`
 sin modificar la partida y la consulta de destinos devuelve una lista vacia.
 El bloqueo se comprueba dentro de la actualizacion atomica del repositorio.
-La API sigue permitiendo sustituir explicitamente el FEN mediante PUT,
-lo que vuelve a evaluar el resultado de la nueva posicion.
+Las posiciones de una partida existente solo cambian mediante jugadas legales.
+El FEN permite indicar la posicion inicial al crear otra partida con POST.
 
 La interfaz resalta al rey en jaque y muestra un cartel integrado sobre el
 tablero. En mate indica el ganador; en ahogado indica tablas. Los movimientos
@@ -666,7 +689,7 @@ quedan bloqueados, mientras que el giro y las flechas de historial siguen dispon
 | 400 | `INVALID_MOVE` | Coordenadas incompletas o invalidas, geometria, bloqueo o rey inseguro. |
 | 409 | `WRONG_TURN` | La pieza elegida no pertenece al color con el turno actual. |
 | 409 | `GAME_FINISHED` | La partida termino por jaque mate o ahogado. |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | El POST o PUT no tiene tipo `application/json`. |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | El POST no tiene tipo `application/json`. |
 | 500 | `INTERNAL_ERROR` | Fallo interno, por ejemplo al guardar o buscar. |
 
 Ejemplo:
@@ -695,15 +718,15 @@ Las pruebas automatizadas se ejecutan con `mvn verify`. Incluyen:
 - Peticiones HTTP reales contra Javalin en un puerto local asignado por el
   sistema: creacion, cabecera Location, consulta de las 32 piezas y el estado.
 - Interfaz HTML, CSS y modulos JavaScript servidos por Javalin en el mismo
-  puerto, enlaces compartidos y flujo de creacion, movimientos, consultas y
-  edicion por `/api/games`, compartiendo partidas con las rutas `/games`.
+  puerto, enlaces compartidos y flujo de creacion, movimientos y consultas
+  por `/api/games`, compartiendo partidas con las rutas `/games`.
 - Independencia entre partidas y respuestas 400, 404 y 415.
-- Actualizacion y consulta posterior, conservacion del ID, repeticion de PUT,
-  partida inexistente y preservacion de la posicion anterior ante errores.
+- Ausencia de PUT en ambas rutas y conservacion de partida e historial ante
+  intentos de reemplazar la posicion.
 - Movimiento de todos los tipos de pieza y colores, capturas, turnos,
   obstaculos, clavadas, jaque, contadores y derechos de enroque.
 - Dos movimientos simultaneos del mismo color: solo uno puede aplicarse.
-- Historial inmutable, iteracion de posiciones, eventos del editor FEN y
+- Historial inmutable, iteracion de posiciones y
   observadores que reciben la posicion vigente y pueden impedir una jugada.
 - Persistencia en carpetas temporales: reconstruccion del repositorio,
   conservacion de fechas, todos los campos FEN y movimientos especiales,
@@ -712,6 +735,12 @@ Las pruebas automatizadas se ejecutan con `mvn verify`. Incluyen:
   aplica un movimiento del turno y queda un unico evento en el historial.
 - Reinicio real del servidor HTTP sobre el mismo directorio: conserva tablero,
   historial y resultado de jaque mate, y sigue rechazando jugadas posteriores.
+- Escritura y lectura PGN con SAN canonico, cabeceras, resultados, posiciones
+  iniciales especiales, fechas exactas y una unica partida por archivo.
+- Promociones explicitas y por defecto, ambiguedad por columna/fila/casilla,
+  piezas clavadas y deteccion de PGN incompleto o incoherente.
+- Archivos JSON antiguos ignorados sin modificarlos y rechazo de contenido
+  JSON guardado con extension PGN.
 - Consulta HTTP de historial y comprobacion de jugadas sin cambios en datos.
 - Flujo HTTP de movimientos, enroque, captura al paso y promocion, elecciones
   invalidas y preservacion de la partida ante un fallo.
@@ -720,7 +749,7 @@ Las pruebas automatizadas se ejecutan con `mvn verify`. Incluyen:
 - Jaque con salida, bloqueo con otra pieza, captura del atacante, mate de ambos
   colores, ahogado, efecto de la promocion sobre el resultado y reyes ausentes
   o duplicados. Flujo HTTP del mate del loco, bloqueo posterior sin cambios,
-  destinos vacios al terminar y reevaluacion al sustituir el FEN.
+  destinos vacios al terminar y consulta del resultado sin modificar la partida.
 
 Para las pruebas del frontend:
 
@@ -759,7 +788,7 @@ Se han comprobado el mate del loco jugando desde la posicion inicial, el aviso
 de jaque y su desaparicion al salir de el, el cartel de ahogado, el resultado
 tras recargar, el tablero bloqueado y su giro. El cartel entra en pantalla al
 terminar y se ha revisado tambien en movil sin desbordamiento horizontal.
-Para probar ahogado mediante POST o PUT de la API: `7k/5Q2/5K2/8/8/8/8/8 b - - 0 1`.
+Para probar ahogado mediante POST de la API: `7k/5Q2/5K2/8/8/8/8/8 b - - 0 1`.
 Para probar mate mediante la API: `7k/6Q1/5K2/8/8/8/8/8 b - - 0 1`.
 Se ha comprobado este flujo con el backend real, giro e inspeccion de casillas,
 sin errores de consola, y vistas de escritorio y movil sin desbordamiento

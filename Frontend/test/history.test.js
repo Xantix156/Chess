@@ -51,16 +51,13 @@ test('previous and next stop at the ends and never change the live game', () => 
   assert.equal(JSON.stringify(live), original);
 });
 
-test('a new game has no previous or next moves and old position edits remain reviewable', () => {
+test('a new game has no previous or next moves', () => {
   const replay = new GameReplay();
   const initial = { id: 'game', position: positionFromFen(INITIAL_FEN) };
   replay.reset(initial, { id: 'game', initialFen: INITIAL_FEN, events: [] });
   assert.equal(replay.canStep(-1), false);
   assert.equal(replay.canStep(1), false);
-  replay.reset(initial, { ...history, events: [...history.events, { type: 'POSITION_REPLACED', fen: INITIAL_FEN }] });
-  replay.step(-1);
-  assert.equal(positionToFen(replay.position), BLACK_MOVE);
-  assert.equal(replay.lastIndex, 3);
+  assert.equal(replay.lastIndex, 0);
 });
 
 test('a new move extends the timeline and loading another game resets its cursor', () => {
@@ -141,7 +138,7 @@ test('stepping through history clears selection and hints using local state only
   const view = { replay, game: game(), selected: 'e2', busy: false, choosingPromotion: false,
     get reviewing() { return replay.reviewing; },
     clearHints() { clears++; }, render() { renders++; }, feedback() {},
-    useCases: { update() { assert.fail('Navigation must not save a position'); }, move() { assert.fail('Navigation must not play a move'); } } };
+    useCases: { move() { assert.fail('Navigation must not play a move'); } } };
   const panel = new GameHistoryView(view);
   panel.step(-1);
   assert.equal(view.selected, null);

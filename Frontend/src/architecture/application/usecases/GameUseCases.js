@@ -14,12 +14,6 @@ export class GameUseCases {
     return this.execute(() => this.service.get(id.trim()));
   }
 
-  async update(id, fen) {
-    if (!id?.trim()) return this.failure('Primero crea o abre una partida.');
-    if (!fen?.trim()) return this.failure('Introduce una posición FEN.');
-    return this.execute(() => this.service.update(id.trim(), fen.trim()));
-  }
-
   async move(id, from, to, promotion) {
     if (!id?.trim()) return this.failure('Primero crea o abre una partida.');
     if (!/^[a-h][1-8]$/.test(from || '') || !/^[a-h][1-8]$/.test(to || '') || from === to) {

@@ -26,8 +26,7 @@ public record Game(String id, Position initialPosition, List<GameEvent> history,
     }
 
     public List<Move> moves() {
-        return history.stream().filter(event -> event.type() == GameEvent.Type.MOVE)
-                .map(GameEvent::move).toList();
+        return history.stream().map(GameEvent::move).toList();
     }
 
     public List<Position> positions() {
@@ -38,12 +37,7 @@ public record Game(String id, Position initialPosition, List<GameEvent> history,
         Position current = position();
         for (Observer observer : observers) observer.check(current, move);
         Objects.requireNonNull(move);
-        return append(new GameEvent(GameEvent.Type.MOVE, move, transition.apply(current), Instant.now()));
-    }
-
-    public Game replacePosition(Position position) {
-        if (position().equals(position)) return this;
-        return append(new GameEvent(GameEvent.Type.POSITION_REPLACED, null, position, Instant.now()));
+        return append(new GameEvent(move, transition.apply(current), Instant.now()));
     }
 
     private Game append(GameEvent event) {

@@ -8,7 +8,6 @@ import software.ulpgc.chess.architecture.application.usecases.*;
 public class GameHttpController {
     private final Operation<String, GameResult> createGame;
     private final Operation<String, GameResult> getGame;
-    private final Operation<UpdateGameUseCase.Input, GameResult> updateGame;
     private final Operation<MakeMoveUseCase.Input, GameResult> makeMove;
     private final Operation<GetLegalMovesUseCase.Input, LegalMovesResult> getLegalMoves;
     private final Operation<CheckMoveUseCase.Input, GameResult> checkMove;
@@ -16,12 +15,11 @@ public class GameHttpController {
     private final GameHttpRequest request;
 
     public GameHttpController(CreateGameUseCase createGame, GetGameUseCase getGame,
-                              UpdateGameUseCase updateGame, MakeMoveUseCase makeMove,
+                              MakeMoveUseCase makeMove,
                               GetLegalMovesUseCase getLegalMoves, EvaluateGameUseCase evaluateGame,
                               CheckMoveUseCase checkMove, GameJson json) {
         this.createGame = createGame;
         this.getGame = getGame;
-        this.updateGame = updateGame;
         this.makeMove = makeMove;
         this.getLegalMoves = getLegalMoves;
         this.checkMove = checkMove;
@@ -35,11 +33,6 @@ public class GameHttpController {
 
     public void get(Context context) {
         response.game(context, getGame.execute(id(context)));
-    }
-
-    public void update(Context context) {
-        request.json(context, JavalinContextInput::fen, fen ->
-                response.game(context, updateGame.execute(new UpdateGameUseCase.Input(id(context), fen))));
     }
 
     public void move(Context context) {
