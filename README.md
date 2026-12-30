@@ -2,10 +2,28 @@
 
 Proyecto de salas de ajedrez organizado por servicios Maven. El proyecto raiz
 agrega los modulos y centraliza la version de Java y de las dependencias.
-Actualmente contiene el modulo `Game-Service`.
+Actualmente contiene los modulos `Game-Service` y `Players-Service`.
 El frontend mantiene su codigo independiente en `Frontend`, con HTML, CSS y
-modulos JavaScript, sin frameworks ni dependencias npm. Al ejecutar `Main`,
+modulos JavaScript, sin frameworks ni dependencias npm. Al ejecutar el `Main` de Game Service,
 Javalin sirve la interfaz y la API en el mismo puerto.
+
+## Players Service
+
+`Players-Service` contiene el modelo, los puertos, los casos de uso y los
+adaptadores HTTP para crear, consultar y cambiar el nombre visible de los
+perfiles de jugador. No depende del modulo Game Service.
+
+Esta primera version no incluye repositorios de produccion ni `Main` ejecutable.
+El arranque independiente se incorporara al implementar el adaptador de base
+de datos. Los casos de uso y el contrato HTTP se verifican con un doble de
+repositorio que solo existe en las pruebas. El tablero sigue en el puerto 7070.
+
+El perfil contiene `id`, `name` y `createdAt`. El servicio no gestiona cuentas,
+credenciales ni sesiones. La integracion con registro, autenticacion, salas y
+el frontend se implementara al abordar esos servicios.
+
+El [README de Players Service](Players-Service/README.md) documenta la
+arquitectura, los endpoints y las pruebas reproducibles.
 
 ## Estructura de Game Service
 
@@ -459,7 +477,7 @@ Game game = new Game("game-1", position);
 
 ## Estado del proyecto
 
-Game Service permite crear, consultar, actualizar y mover piezas por HTTP. Usa Javalin para el
+Game Service permite crear y consultar partidas, consultar su historial y mover piezas por HTTP. Usa Javalin para el
 transporte y Gson de forma explicita para los JSON, sin necesitar Jackson.
 `GameRepository` y `GameIdGenerator` son puertos: los casos de uso no conocen
 ni el mapa en memoria, los archivos, Gson ni UUID. JUnit solo se utiliza en las pruebas.
@@ -470,12 +488,14 @@ limitada: el caso de uso captura las excepciones de lectura, pero todavia no
 se comprueba exhaustivamente la estructura del FEN ni la legalidad de una
 posicion. `Board.move` es una transformacion de datos; el endpoint de movimientos
 la utiliza a traves de `MoveRules`, que valida la jugada y actualiza `State`.
-Todavia no hay salas, jugadores registrados ni base de datos SQL. El historial
+Todavia no hay salas, cuentas registradas ni base de datos SQL. El historial
 persistente se consulta por HTTP y puede recorrerse visualmente con las
 flechas de movimientos, sin cambiar la partida guardada.
 
-Matches, Players, autenticacion y registro se incorporaran como servicios
-cuando se implementen sus responsabilidades y contratos de comunicacion.
+Players Service define los perfiles y su API; su persistencia y arranque
+independiente estan pendientes.
+Matches, autenticacion y registro se incorporaran cuando se implementen sus
+responsabilidades y contratos de comunicacion.
 
 ## Contrato HTTP
 
