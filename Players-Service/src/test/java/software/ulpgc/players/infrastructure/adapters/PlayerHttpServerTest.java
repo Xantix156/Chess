@@ -13,21 +13,21 @@ import java.util.Set;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PlayerHttpServerTest {
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private PlayerHttpServer server;
     private String baseUrl;
 
-    @BeforeAll
+    @BeforeEach
     void start() {
         var repository = new PlayerRepositoryStub();
         server = new PlayerHttpServer(new CreatePlayerUseCase(repository, new UuidPlayerIdGenerator()),
-                new GetPlayerUseCase(repository), new UpdatePlayerUseCase(repository)).start("127.0.0.1", 0);
+                new GetPlayerUseCase(repository), new UpdatePlayerUseCase(repository),
+                new FindPlayerByNameUseCase(repository)).start("127.0.0.1", 0);
         baseUrl = "http://127.0.0.1:" + server.port();
     }
 
-    @AfterAll
+    @AfterEach
     void stop() {
         if (server != null) server.close();
     }
@@ -35,22 +35,25 @@ class PlayerHttpServerTest {
     @Test
     void bothRoutePrefixesCreateRetrieveAndRenameProfiles() throws Exception {
         for (String prefix : new String[]{"", "/api"}) {
-            var created = request("POST", prefix + "/players", "{\"name\":\"  José ♟  \"}");
+            String name = prefix.isEmpty() ? "José ♟" : "José API ♟";
+            String renamedName = prefix.isEmpty() ? "María" : "María API";
+            var created = request("POST", prefix + "/players", "{\"name\":\"  " + name + "  \"}");
             assertEquals(201, created.statusCode());
             assertTrue(created.headers().firstValue("Content-Type").orElseThrow().startsWith("application/json"));
             var player = json(created);
-            assertEquals(Set.of("id", "name", "createdAt"), player.keySet());
-            assertEquals("José ♟", player.get("name").getAsString());
+            assertEquals(Set.of("id", "name", "createdAt", "elo"), player.keySet());
+            assertEquals(name, player.get("name").getAsString());
+            assertEquals(1000, player.get("elo").getAsInt());
             assertNotNull(UUID.fromString(player.get("id").getAsString()));
             assertNotNull(Instant.parse(player.get("createdAt").getAsString()));
             String path = prefix + "/players/" + player.get("id").getAsString();
             assertEquals(path, created.headers().firstValue("Location").orElseThrow());
             assertEquals(player, json(request("GET", path, null)));
-            var renamed = request("PUT", path, "{\"name\":\"María\"}");
+            var renamed = request("PUT", path, "{\"name\":\"" + renamedName + "\"}");
             assertEquals(200, renamed.statusCode());
             assertEquals(player.get("id"), json(renamed).get("id"));
             assertEquals(player.get("createdAt"), json(renamed).get("createdAt"));
-            assertEquals("María", json(renamed).get("name").getAsString());
+            assertEquals(renamedName, json(renamed).get("name").getAsString());
             assertEquals(json(renamed), json(request("GET", path, null)));
         }
     }
@@ -58,7 +61,7 @@ class PlayerHttpServerTest {
     @Test
     void differentPlayersAreIndependentAndRepeatedRenamesAreIdempotent() throws Exception {
         var first = request("POST", "/players", "{\"name\":\"Ana\"}");
-        var second = request("POST", "/api/players", "{\"name\":\"Ana\"}");
+        var second = request("POST", "/api/players", "{\"name\":\"Berta\"}");
         assertNotEquals(json(first).get("id"), json(second).get("id"));
         String path = first.headers().firstValue("Location").orElseThrow();
         var renamed = request("PUT", path, "{\"name\":\"Marta\"}");
@@ -113,11 +116,28 @@ class PlayerHttpServerTest {
     @Test
     void unexpectedFailuresBecomeJsonErrorsWithoutExposingExceptionDetails() throws Exception {
         try (var broken = new PlayerHttpServer(name -> { throw new IllegalStateException("private storage path"); },
-                id -> { throw new IllegalStateException(); }, input -> { throw new IllegalStateException(); }).start("127.0.0.1", 0)) {
+                id -> { throw new IllegalStateException(); }, input -> { throw new IllegalStateException(); },
+                name -> { throw new IllegalStateException(); }).start("127.0.0.1", 0)) {
             var response = send("http://127.0.0.1:" + broken.port(), "POST", "/players", "{\"name\":\"Ana\"}", "application/json");
             assertError(response, 500, "INTERNAL_ERROR");
             assertFalse(response.body().contains("private storage path"));
         }
+    }
+
+    @Test
+    void looksUpNamesAndReturnsConflictsWithoutChangingProfiles() throws Exception {
+        var original = request("POST", "/players", "{\"name\":\"José + ♟\",\"elo\":9000}");
+        assertEquals(1000, json(original).get("elo").getAsInt());
+        String encoded = java.net.URLEncoder.encode(" José + ♟ ", java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(json(original), json(request("GET", "/api/players?name=" + encoded, null)));
+        assertError(request("POST", "/players", "{\"name\":\" José + ♟ \"}"), 409, "NAME_ALREADY_EXISTS");
+        var other = request("POST", "/players", "{\"name\":\"Berta\"}");
+        String path = other.headers().firstValue("Location").orElseThrow();
+        assertError(request("PUT", path, "{\"name\":\"José + ♟\"}"), 409, "NAME_ALREADY_EXISTS");
+        assertEquals(json(other), json(request("GET", path, null)));
+        assertError(request("GET", "/players?name=missing", null), 404, "PLAYER_NOT_FOUND");
+        assertError(request("GET", "/players", null), 400, "INVALID_NAME");
+        assertError(request("GET", "/players?name=%20", null), 400, "INVALID_NAME");
     }
 
     private HttpResponse<String> request(String method, String path, String body) throws Exception {

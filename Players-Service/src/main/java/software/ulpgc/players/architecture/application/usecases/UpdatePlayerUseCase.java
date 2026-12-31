@@ -1,6 +1,7 @@
 package software.ulpgc.players.architecture.application.usecases;
 
 import software.ulpgc.players.architecture.application.Operation;
+import software.ulpgc.players.architecture.application.domain.DuplicatePlayerNameException;
 import software.ulpgc.players.architecture.application.model.*;
 import software.ulpgc.players.architecture.application.ports.PlayerRepository;
 
@@ -30,6 +31,8 @@ public class UpdatePlayerUseCase implements Operation<UpdatePlayerUseCase.Input,
         try {
             return repository.update(id, player -> player.withName(name)).map(PlayerResult::success)
                     .orElseGet(() -> PlayerResult.failure(PlayerError.PLAYER_NOT_FOUND));
+        } catch (DuplicatePlayerNameException exception) {
+            return PlayerResult.failure(PlayerError.NAME_ALREADY_EXISTS);
         } catch (RuntimeException exception) {
             return PlayerResult.failure(PlayerError.INTERNAL_ERROR);
         }

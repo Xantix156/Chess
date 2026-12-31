@@ -23,6 +23,7 @@ final class PlayerHttpResponse {
     void failure(Context context, PlayerError error) {
         int status = switch (error) {
             case INVALID_NAME -> 400;
+            case NAME_ALREADY_EXISTS -> 409;
             case PLAYER_NOT_FOUND -> 404;
             case INTERNAL_ERROR -> 500;
         };
@@ -45,6 +46,7 @@ final class PlayerHttpResponse {
     private String message(PlayerError error) {
         return switch (error) {
             case INVALID_NAME -> "El nombre debe tener entre 1 y 50 caracteres y no contener caracteres de control";
+            case NAME_ALREADY_EXISTS -> "Ya existe un jugador con ese nombre";
             case PLAYER_NOT_FOUND -> "El jugador no existe";
             case INTERNAL_ERROR -> "No se pudo completar la operacion";
         };

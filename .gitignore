@@ -1,6 +1,7 @@
 target/
 /data/
 /Game-Service/data/
+/db/sqlite/*.db*
 !.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/

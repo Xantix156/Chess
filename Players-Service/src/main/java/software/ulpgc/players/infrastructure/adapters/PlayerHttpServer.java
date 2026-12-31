@@ -12,9 +12,10 @@ public class PlayerHttpServer implements AutoCloseable {
     private final Javalin application;
 
     public PlayerHttpServer(Operation<String, PlayerResult> create, Operation<String, PlayerResult> get,
-                            Operation<UpdatePlayerUseCase.Input, PlayerResult> update) {
+                            Operation<UpdatePlayerUseCase.Input, PlayerResult> update,
+                            Operation<String, PlayerResult> findByName) {
         var gson = new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create();
-        var controller = new PlayerHttpController(create, get, update, new PlayerJson(gson));
+        var controller = new PlayerHttpController(create, get, update, findByName, new PlayerJson(gson));
         application = Javalin.create(config -> configure(config, controller));
     }
 
@@ -30,6 +31,7 @@ public class PlayerHttpServer implements AutoCloseable {
 
     private static void routes(JavalinConfig config, PlayerHttpController controller, String prefix) {
         config.routes.post(prefix + "/players", controller::create);
+        config.routes.get(prefix + "/players", controller::findByName);
         config.routes.get(prefix + "/players/{id}", controller::get);
         config.routes.put(prefix + "/players/{id}", controller::update);
     }

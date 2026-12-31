@@ -23,13 +23,13 @@ final class PlayerJson {
     }
 
     String player(Player player) {
-        return gson.toJson(new PlayerResponse(player.id(), player.name().value(), player.createdAt().toString()));
+        return gson.toJson(new PlayerResponse(player.id(), player.name().value(), player.createdAt().toString(), player.elo()));
     }
 
     String error(String code, String message) {
         return gson.toJson(new ErrorResponse(code, message));
     }
 
-    private record PlayerResponse(String id, String name, String createdAt) {}
+    private record PlayerResponse(String id, String name, String createdAt, int elo) {}
     private record ErrorResponse(String error, String message) {}
 }

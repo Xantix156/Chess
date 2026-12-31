@@ -27,14 +27,26 @@ class PlayerUseCasesTest {
     }
 
     @Test
-    void displayNamesDoNotIdentifyAccountsAndCanBeShared() {
+    void normalizedNamesAreUniqueAndFailedCreationDoesNotReplaceTheExistingPlayer() {
         AtomicInteger sequence = new AtomicInteger();
         var useCase = new CreatePlayerUseCase(repository, () -> "player-" + sequence.incrementAndGet());
         Player first = useCase.execute("Ana").player();
-        Player second = useCase.execute("Ana").player();
-        assertNotEquals(first.id(), second.id());
-        assertEquals(first.name(), second.name());
+        assertEquals(PlayerError.NAME_ALREADY_EXISTS, useCase.execute(" Ana ").error());
+        assertEquals(1000, first.elo());
         assertEquals(first, repository.findById(first.id()).orElseThrow());
+    }
+
+    @Test
+    void findsByNameAndRejectsRenamingToAnOccupiedName() {
+        Player first = create.execute("Ana").player();
+        Player second = new CreatePlayerUseCase(repository, () -> "player-2").execute("María").player();
+        var find = new FindPlayerByNameUseCase(repository);
+        assertEquals(first, find.execute(" Ana ").player());
+        assertEquals(PlayerError.PLAYER_NOT_FOUND, find.execute("missing").error());
+        assertEquals(PlayerError.INVALID_NAME, find.execute(null).error());
+        assertEquals(PlayerError.NAME_ALREADY_EXISTS,
+                new UpdatePlayerUseCase(repository).execute(new UpdatePlayerUseCase.Input(second.id(), "Ana")).error());
+        assertEquals(second, find.execute("María").player());
     }
 
     @Test
@@ -66,6 +78,7 @@ class PlayerUseCasesTest {
         PlayerRepository broken = new BrokenRepository();
         assertEquals(PlayerError.INTERNAL_ERROR, new CreatePlayerUseCase(broken, () -> "player-1").execute("Ana").error());
         assertEquals(PlayerError.INTERNAL_ERROR, new GetPlayerUseCase(broken).execute("player-1").error());
+        assertEquals(PlayerError.INTERNAL_ERROR, new FindPlayerByNameUseCase(broken).execute("Ana").error());
         assertEquals(PlayerError.INTERNAL_ERROR,
                 new UpdatePlayerUseCase(broken).execute(new UpdatePlayerUseCase.Input("player-1", "Ana")).error());
         var brokenIds = new CreatePlayerUseCase(repository, () -> { throw new IllegalStateException(); });
@@ -75,6 +88,7 @@ class PlayerUseCasesTest {
     private static final class BrokenRepository implements PlayerRepository {
         @Override public void save(Player player) { throw new IllegalStateException(); }
         @Override public Optional<Player> findById(String id) { throw new IllegalStateException(); }
+        @Override public Optional<Player> findByName(PlayerName name) { throw new IllegalStateException(); }
         @Override public Optional<Player> update(String id, UnaryOperator<Player> change) { throw new IllegalStateException(); }
     }
 }

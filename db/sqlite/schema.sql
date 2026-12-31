@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS players (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT COLLATE BINARY NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 50),
+    date TEXT NOT NULL,
+    elo INTEGER NOT NULL DEFAULT 1000 CHECK (typeof(elo) = 'integer' AND elo >= 0)
+);

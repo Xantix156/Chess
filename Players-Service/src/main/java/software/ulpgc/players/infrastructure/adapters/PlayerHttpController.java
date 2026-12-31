@@ -9,15 +9,18 @@ import software.ulpgc.players.architecture.application.usecases.UpdatePlayerUseC
 final class PlayerHttpController {
     private final Operation<String, PlayerResult> create;
     private final Operation<String, PlayerResult> get;
+    private final Operation<String, PlayerResult> findByName;
     private final Operation<UpdatePlayerUseCase.Input, PlayerResult> update;
     private final PlayerHttpRequest request;
     private final PlayerHttpResponse response;
 
     PlayerHttpController(Operation<String, PlayerResult> create, Operation<String, PlayerResult> get,
-                         Operation<UpdatePlayerUseCase.Input, PlayerResult> update, PlayerJson json) {
+                         Operation<UpdatePlayerUseCase.Input, PlayerResult> update,
+                         Operation<String, PlayerResult> findByName, PlayerJson json) {
         this.create = create;
         this.get = get;
         this.update = update;
+        this.findByName = findByName;
         response = new PlayerHttpResponse(json);
         request = new PlayerHttpRequest(json, response);
     }
@@ -28,6 +31,10 @@ final class PlayerHttpController {
 
     void get(Context context) {
         response.player(context, get.execute(context.pathParam("id")), 200);
+    }
+
+    void findByName(Context context) {
+        response.player(context, findByName.execute(context.queryParam("name")), 200);
     }
 
     void update(Context context) {

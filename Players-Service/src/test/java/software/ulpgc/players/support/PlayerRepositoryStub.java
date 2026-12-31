@@ -1,6 +1,8 @@
 package software.ulpgc.players.support;
 
 import software.ulpgc.players.architecture.application.model.Player;
+import software.ulpgc.players.architecture.application.model.PlayerName;
+import software.ulpgc.players.architecture.application.domain.DuplicatePlayerNameException;
 import software.ulpgc.players.architecture.application.ports.PlayerRepository;
 import java.util.HashMap;
 import java.util.Map;
@@ -12,6 +14,8 @@ public final class PlayerRepositoryStub implements PlayerRepository {
 
     @Override
     public void save(Player player) {
+        if (players.containsKey(player.id())) throw new IllegalStateException("Duplicate identifier");
+        requireAvailableName(player);
         players.put(player.id(), player);
     }
 
@@ -21,9 +25,20 @@ public final class PlayerRepositoryStub implements PlayerRepository {
     }
 
     @Override
+    public Optional<Player> findByName(PlayerName name) {
+        return players.values().stream().filter(player -> player.name().equals(name)).findFirst();
+    }
+
+    @Override
     public Optional<Player> update(String id, UnaryOperator<Player> change) {
         Optional<Player> result = findById(id).map(change);
-        result.ifPresent(this::save);
+        result.ifPresent(player -> { requireAvailableName(player); players.put(id, player); });
         return result;
+    }
+
+    private void requireAvailableName(Player player) {
+        if (findByName(player.name()).filter(current -> !current.id().equals(player.id())).isPresent()) {
+            throw new DuplicatePlayerNameException();
+        }
     }
 }

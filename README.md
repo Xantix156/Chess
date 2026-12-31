@@ -10,20 +10,21 @@ Javalin sirve la interfaz y la API en el mismo puerto.
 ## Players Service
 
 `Players-Service` contiene el modelo, los puertos, los casos de uso y los
-adaptadores HTTP para crear, consultar y cambiar el nombre visible de los
+adaptadores HTTP y SQLite para crear, consultar y cambiar el nombre visible de los
 perfiles de jugador. No depende del modulo Game Service.
 
-Esta primera version no incluye repositorios de produccion ni `Main` ejecutable.
-El arranque independiente se incorporara al implementar el adaptador de base
-de datos. Los casos de uso y el contrato HTTP se verifican con un doble de
-repositorio que solo existe en las pruebas. El tablero sigue en el puerto 7070.
+Ejecutar `software.ulpgc.players.Main` desde IntelliJ o, desde la raiz,
+`mvn -pl Players-Service compile exec:exec`. Escucha por defecto en el puerto
+7071 y utiliza `db/sqlite/players.db`. El tablero sigue en el puerto 7070.
 
-El perfil contiene `id`, `name` y `createdAt`. El servicio no gestiona cuentas,
+El perfil contiene `id`, `name`, `createdAt` y `elo`. El elo inicial es 1000 y
+no admite valores negativos. Los nombres son unicos; `GET /players?name=Ana`
+consulta un perfil por su nombre. El servicio no gestiona cuentas,
 credenciales ni sesiones. La integracion con registro, autenticacion, salas y
 el frontend se implementara al abordar esos servicios.
 
 El [README de Players Service](Players-Service/README.md) documenta la
-arquitectura, los endpoints y las pruebas reproducibles.
+arquitectura, el esquema SQL, la configuracion, los endpoints y las pruebas reproducibles.
 
 ## Estructura de Game Service
 
@@ -488,12 +489,12 @@ limitada: el caso de uso captura las excepciones de lectura, pero todavia no
 se comprueba exhaustivamente la estructura del FEN ni la legalidad de una
 posicion. `Board.move` es una transformacion de datos; el endpoint de movimientos
 la utiliza a traves de `MoveRules`, que valida la jugada y actualiza `State`.
-Todavia no hay salas, cuentas registradas ni base de datos SQL. El historial
+Todavia no hay salas ni cuentas registradas. El historial de partidas
 persistente se consulta por HTTP y puede recorrerse visualmente con las
 flechas de movimientos, sin cambiar la partida guardada.
 
-Players Service define los perfiles y su API; su persistencia y arranque
-independiente estan pendientes.
+Players Service guarda perfiles en SQLite, con nombres unicos y elo no negativo,
+y permite buscarlos por ID o nombre desde su propia API.
 Matches, autenticacion y registro se incorporaran cuando se implementen sus
 responsabilidades y contratos de comunicacion.
 

@@ -38,4 +38,16 @@ class PlayerTest {
         assertEquals("María", renamed.name().value());
         assertEquals("Ana", original.name().value());
     }
+
+    @Test
+    void startsAt1000AllowsZeroAndRejectsNegativeElo() {
+        Player player = new Player("player-1", new PlayerName("Ana"));
+        assertEquals(1000, player.elo());
+        assertEquals(0, player.withElo(0).elo());
+        assertEquals(1250, player.withElo(1250).withName(new PlayerName("María")).elo());
+        assertThrows(IllegalArgumentException.class, () -> player.withElo(-1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Player(player.id(), player.name(), player.createdAt(), -1));
+        assertEquals(1000, player.elo());
+    }
 }
