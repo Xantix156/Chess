@@ -2,7 +2,8 @@
 
 Proyecto de salas de ajedrez organizado por servicios Maven. El proyecto raiz
 agrega los modulos y centraliza la version de Java y de las dependencias.
-Actualmente contiene los modulos `Game-Service` y `Players-Service`.
+Actualmente contiene los modulos `Game-Service`, `Players-Service` y
+`Authentication-Service`.
 El frontend mantiene su codigo independiente en `Frontend`, con HTML, CSS y
 modulos JavaScript, sin frameworks ni dependencias npm. Al ejecutar el `Main` de Game Service,
 Javalin sirve la interfaz y la API en el mismo puerto.
@@ -25,6 +26,20 @@ el frontend se implementara al abordar esos servicios.
 
 El [README de Players Service](Players-Service/README.md) documenta la
 arquitectura, el esquema SQL, la configuracion, los endpoints y las pruebas reproducibles.
+
+## Authentication Service
+
+`Authentication-Service` contiene el modelo, los puertos y el caso de uso de
+inicio de sesion, junto con adaptadores para consultar cuentas en SQLite y
+verificar hashes Argon2id mediante Password4j. Su nucleo solo depende de Java
+estandar y no depende de los otros servicios.
+
+Esta etapa se comprueba con `mvn -pl Authentication-Service verify`. Todavia
+no tiene servidor HTTP, registro de cuentas, sesiones ni tokens. Las pruebas
+usan bases temporales; no modifican `players.db`.
+
+El [README de Authentication Service](Authentication-Service/README.md)
+documenta las clases, el esquema de cuentas y los pasos pendientes.
 
 ## Estructura de Game Service
 
