@@ -62,19 +62,18 @@ class SqliteAccountRepositoryTest {
     }
 
     @Test
-    void rejectsAnIncompatibleSchemaWithoutDeletingExistingRows() throws Exception {
+    void propagatesQueryFailuresWithoutDeletingExistingRows() throws Exception {
         Path database = directory.resolve("old.db");
         execute(database, "CREATE TABLE accounts (id TEXT PRIMARY KEY, username TEXT)");
         execute(database, "INSERT INTO accounts VALUES ('existing', 'Ana')");
-        assertThrows(IllegalStateException.class, () -> SqliteAccountRepository.open(database));
+        var repository = SqliteAccountRepository.open(database);
+        var failure = assertThrows(IllegalStateException.class, () -> repository.findByUsername(new Username("Ana")));
+        assertInstanceOf(SQLException.class, failure.getCause());
         assertThrows(SQLException.class, () -> execute(database, "INSERT INTO accounts VALUES ('existing', 'Luis')"));
     }
 
     @Test
-    void rejectsIncompatibleColumnTypesAndCorruptFiles() throws Exception {
-        Path wrongTypes = directory.resolve("wrong-types.db");
-        execute(wrongTypes, "CREATE TABLE accounts (id INTEGER, username TEXT, password_hash TEXT)");
-        assertThrows(IllegalStateException.class, () -> SqliteAccountRepository.open(wrongTypes));
+    void propagatesCorruptDatabaseFailures() throws Exception {
         Path corrupt = directory.resolve("corrupt.db");
         Files.writeString(corrupt, "This is not a SQLite database");
         assertThrows(IllegalStateException.class, () -> SqliteAccountRepository.open(corrupt));

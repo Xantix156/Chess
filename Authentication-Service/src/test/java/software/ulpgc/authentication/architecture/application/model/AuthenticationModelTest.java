@@ -57,6 +57,6 @@ class AuthenticationModelTest {
         assertNull(failure.identity());
         assertThrows(IllegalArgumentException.class, () -> new AuthenticationResult(null, null));
         assertThrows(IllegalArgumentException.class,
-                () -> new AuthenticationResult(identity, AuthenticationError.INTERNAL_ERROR));
+                () -> new AuthenticationResult(identity, AuthenticationError.INVALID_CREDENTIALS));
     }
 }

@@ -34,8 +34,14 @@ inicio de sesion, junto con adaptadores para consultar cuentas en SQLite y
 verificar hashes Argon2id mediante Password4j. Su nucleo solo depende de Java
 estandar y no depende de los otros servicios.
 
-Esta etapa se comprueba con `mvn -pl Authentication-Service verify`. Todavia
-no tiene servidor HTTP, registro de cuentas, sesiones ni tokens. Las pruebas
+Ejecutar `software.ulpgc.authentication.Main` o
+`mvn -pl Authentication-Service compile exec:exec` arranca el servidor en
+`127.0.0.1:7072` y crea `db/sqlite/authentication.db` si falta. El login se
+consulta con `POST /auth/login` o `POST /api/auth/login` y un JSON con `username`
+y `password`. La base se crea vacia; el registro de cuentas y las sesiones
+se abordaran despues.
+
+Esta etapa se comprueba con `mvn -pl Authentication-Service verify`. Las pruebas
 usan bases temporales; no modifican `players.db`.
 
 El [README de Authentication Service](Authentication-Service/README.md)

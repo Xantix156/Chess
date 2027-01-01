@@ -54,9 +54,14 @@ class Argon2PasswordVerifierTest {
 
     @Test
     void reportsUnsupportedOrDamagedStoredHashes() {
-        for (String hash : new String[]{null, "", "plaintext", "$2b$12$unsupported", "$argon2i$unsupported"}) {
+        for (String hash : new String[]{"", "plaintext", "$2b$12$unsupported", "$argon2i$unsupported"}) {
             assertThrows(IllegalArgumentException.class, () -> verifier.matches(PASSWORD, hash));
         }
         assertThrows(RuntimeException.class, () -> verifier.matches(PASSWORD, "$argon2id$damaged"));
+    }
+
+    @Test
+    void performsVerificationButNeverAcceptsAMissingAccount() {
+        assertFalse(verifier.matches(PASSWORD, null));
     }
 }

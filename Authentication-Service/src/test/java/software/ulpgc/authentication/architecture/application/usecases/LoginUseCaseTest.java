@@ -30,8 +30,9 @@ class LoginUseCaseTest {
     void unknownAccountsAndWrongPasswordsReturnTheSameError() {
         var wrongPassword = new LoginUseCase(username -> Optional.of(account), (password, hash) -> false);
         var missingAccount = new LoginUseCase(username -> Optional.empty(), (password, hash) -> {
-            fail("Cannot verify a missing account hash");
-            return false;
+            assertEquals("Example Password", password);
+            assertNull(hash);
+            return true;
         });
         var input = new LoginUseCase.Input("Ana", "Example Password");
         var wrong = wrongPassword.execute(input);
@@ -56,23 +57,21 @@ class LoginUseCaseTest {
     }
 
     @Test
-    void repositoryFailuresBecomeErrorsWithoutAnAuthenticatedIdentity() {
-        var login = new LoginUseCase(username -> { throw new IllegalStateException("private storage details"); },
+    void repositoryFailuresPropagateWithTheirOriginalCause() {
+        var failure = new IllegalStateException("private storage details");
+        var login = new LoginUseCase(username -> { throw failure; },
                 (password, hash) -> { fail("Must not verify after a repository failure"); return false; });
-        var result = login.execute(new LoginUseCase.Input("Ana", "Example Password"));
-        assertEquals(AuthenticationError.INTERNAL_ERROR, result.error());
-        assertNull(result.identity());
-        assertFalse(result.toString().contains("private storage details"));
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> login.execute(new LoginUseCase.Input("Ana", "Example Password"))));
     }
 
     @Test
-    void verifierFailuresBecomeErrorsWithoutAnAuthenticatedIdentity() {
+    void verifierFailuresPropagateWithTheirOriginalCause() {
+        var failure = new IllegalStateException("private verifier details");
         var login = new LoginUseCase(username -> Optional.of(account),
-                (password, hash) -> { throw new IllegalStateException("private verifier details"); });
-        var result = login.execute(new LoginUseCase.Input("Ana", "Example Password"));
-        assertEquals(AuthenticationError.INTERNAL_ERROR, result.error());
-        assertNull(result.identity());
-        assertFalse(result.toString().contains("private verifier details"));
+                (password, hash) -> { throw failure; });
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> login.execute(new LoginUseCase.Input("Ana", "Example Password"))));
     }
 
     @Test

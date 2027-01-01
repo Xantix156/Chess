@@ -40,26 +40,22 @@ class SqliteLoginTest {
     }
 
     @Test
-    void convertsDamagedHashesIntoAnInternalErrorWithoutLeakingTheHash() throws Exception {
+    void propagatesDamagedHashFailures() throws Exception {
         Path database = directory.resolve("authentication.db");
         var repository = SqliteAccountRepository.open(database);
         String damaged = "$argon2id$damaged-private-data";
         insert(database, new Account(ANA.identity(), damaged));
         var login = new LoginUseCase(repository, new Argon2PasswordVerifier());
-        var result = login.execute(new LoginUseCase.Input("Ana", PASSWORD));
-        assertEquals(AuthenticationError.INTERNAL_ERROR, result.error());
-        assertNull(result.identity());
-        assertFalse(result.toString().contains(damaged));
+        assertThrows(RuntimeException.class, () -> login.execute(new LoginUseCase.Input("Ana", PASSWORD)));
     }
 
     @Test
-    void convertsSqlFailuresIntoAnInternalError() throws Exception {
+    void propagatesSqlFailuresWithTheirCause() throws Exception {
         Path database = directory.resolve("authentication.db");
         var repository = SqliteAccountRepository.open(database);
         execute(database, "DROP TABLE accounts");
         var login = new LoginUseCase(repository, new Argon2PasswordVerifier());
-        var result = login.execute(new LoginUseCase.Input("Ana", PASSWORD));
-        assertEquals(AuthenticationError.INTERNAL_ERROR, result.error());
-        assertNull(result.identity());
+        var failure = assertThrows(IllegalStateException.class, () -> login.execute(new LoginUseCase.Input("Ana", PASSWORD)));
+        assertInstanceOf(java.sql.SQLException.class, failure.getCause());
     }
 }

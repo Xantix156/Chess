@@ -33,13 +33,10 @@ public class LoginUseCase implements Operation<LoginUseCase.Input, Authenticatio
     }
 
     private AuthenticationResult authenticate(Username username, String password) {
-        try {
-            return accounts.findByUsername(username)
-                    .filter(account -> passwords.matches(password, account.passwordHash()))
-                    .map(account -> AuthenticationResult.success(account.identity()))
-                    .orElseGet(() -> AuthenticationResult.failure(AuthenticationError.INVALID_CREDENTIALS));
-        } catch (RuntimeException exception) {
-            return AuthenticationResult.failure(AuthenticationError.INTERNAL_ERROR);
-        }
+        var account = accounts.findByUsername(username);
+        boolean verified = passwords.matches(password, account.map(Account::passwordHash).orElse(null));
+        return account.filter(found -> verified)
+                .map(found -> AuthenticationResult.success(found.identity()))
+                .orElseGet(() -> AuthenticationResult.failure(AuthenticationError.INVALID_CREDENTIALS));
     }
 }
