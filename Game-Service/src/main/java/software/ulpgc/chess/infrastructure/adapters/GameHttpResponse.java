@@ -22,7 +22,8 @@ final class GameHttpResponse {
 
     void game(Context context, GameResult result) {
         if (!succeeded(context, result)) return;
-        var outcome = evaluate.execute(result.game().position());
+        var outcome = result.game().resolution() == null ? evaluate.execute(result.game().position())
+                : GameOutcomeResult.success(result.game().resolution().outcome());
         if (!outcome.succeeded()) failure(context, outcome.error());
         else send(context, 200, json.game(result.game(), outcome.outcome()));
     }
@@ -64,9 +65,9 @@ final class GameHttpResponse {
 
     private int status(GameError error) {
         return switch (error) {
-            case INVALID_POSITION, INVALID_MOVE -> 400;
+            case INVALID_POSITION, INVALID_MOVE, INVALID_ACTION -> 400;
             case GAME_NOT_FOUND -> 404;
-            case WRONG_TURN, GAME_FINISHED -> 409;
+            case WRONG_TURN, GAME_FINISHED, DRAW_OFFER_PENDING, NO_DRAW_OFFER, OWN_DRAW_OFFER -> 409;
             case INTERNAL_ERROR -> 500;
         };
     }
@@ -78,6 +79,10 @@ final class GameHttpResponse {
             case INVALID_MOVE -> "Movimiento no permitido. Revisa la pieza, el camino y la seguridad del rey.";
             case WRONG_TURN -> "Esa pieza no tiene el turno. Recarga la partida si otro usuario ha jugado.";
             case GAME_FINISHED -> "La partida ha terminado. Recarga para consultar el resultado.";
+            case INVALID_ACTION -> "La acción o el color del jugador no son válidos.";
+            case DRAW_OFFER_PENDING -> "Ya hay una oferta de tablas pendiente.";
+            case NO_DRAW_OFFER -> "No hay ninguna oferta de tablas pendiente.";
+            case OWN_DRAW_OFFER -> "Solo el rival puede responder a tu oferta de tablas.";
             case INTERNAL_ERROR -> "No se pudo completar la operacion";
         };
     }

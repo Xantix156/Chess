@@ -29,7 +29,7 @@ public class GetLegalMovesUseCase implements Operation<GetLegalMovesUseCase.Inpu
         if (id == null || id.isBlank()) return LegalMovesResult.failure(GameError.GAME_NOT_FOUND);
         try {
             return repository.findById(id)
-                    .map(game -> LegalMovesResult.success(rules.evaluate(game.position()).finished()
+                    .map(game -> LegalMovesResult.success(game.resolution() != null || rules.evaluate(game.position()).finished()
                             ? List.of() : rules.legalDestinations(game.position(), from)))
                     .orElseGet(() -> LegalMovesResult.failure(GameError.GAME_NOT_FOUND));
         } catch (InvalidMoveException exception) {

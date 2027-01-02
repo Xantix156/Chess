@@ -20,8 +20,9 @@ public class Main {
         var queue = SqliteMatchmakingQueue.open(configuration.database());
         var find = new FindMatchUseCase(queue, new HttpPlayerDirectory(client, configuration.players()),
                 new HttpGameCreator(client, configuration.games()), new UuidMatchIdGenerator(), Clock.systemUTC());
-        var progress = new MatchProgressHttpRoutes(new GetMatchParticipantsUseCase(matches, new HttpPlayerProfiles(client, configuration.players())),
-                new CompleteMatchUseCase(matches, new HttpGameOutcomeReader(client, configuration.games()), new HttpRatingGateway(client, configuration.players())));
+        var complete = new CompleteMatchUseCase(matches, new HttpGameOutcomeReader(client, configuration.games()), new HttpRatingGateway(client, configuration.players()));
+        var progress = new MatchProgressHttpRoutes(new GetMatchParticipantsUseCase(matches, new HttpPlayerProfiles(client, configuration.players())), complete,
+                new ApplyMatchActionUseCase(matches, new HttpGameActionGateway(client, configuration.games()), complete));
         return new MatchmakingHttpRoutes(find, new CancelMatchSearchUseCase(queue), configuration.origins(), progress);
     }
 }

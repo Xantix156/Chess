@@ -13,14 +13,21 @@ final class PgnResult {
     static boolean isResult(String value) { return VALUES.contains(value); }
 
     String of(Position position) {
-        GameOutcome outcome = rules.evaluate(position);
-        if (outcome.status() == GameStatus.STALEMATE) return "1/2-1/2";
-        if (outcome.status() != GameStatus.CHECKMATE) return "*";
+        return of(rules.evaluate(position));
+    }
+
+    String of(Game game) {
+        return game.resolution() == null ? of(game.position()) : of(game.resolution().outcome());
+    }
+
+    private String of(GameOutcome outcome) {
+        if (outcome.status() == GameStatus.STALEMATE || outcome.status() == GameStatus.DRAW_AGREED) return "1/2-1/2";
+        if (!outcome.finished()) return "*";
         return outcome.winner() == Color.White ? "1-0" : "0-1";
     }
 
-    void require(Position position, String header, String marker) {
-        if (!isResult(marker) || !marker.equals(header) || !marker.equals(of(position))) {
+    void require(Game game, String header, String marker) {
+        if (!isResult(marker) || !marker.equals(header) || !marker.equals(of(game))) {
             throw new IllegalArgumentException("PGN result does not match the stored position");
         }
     }

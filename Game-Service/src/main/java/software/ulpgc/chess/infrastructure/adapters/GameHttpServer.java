@@ -11,6 +11,7 @@ import software.ulpgc.chess.architecture.application.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetLegalMovesUseCase;
 import software.ulpgc.chess.architecture.application.usecases.EvaluateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.CheckMoveUseCase;
+import software.ulpgc.chess.architecture.application.usecases.ApplyGameActionUseCase;
 
 public class GameHttpServer implements AutoCloseable {
     private final Javalin application;
@@ -18,10 +19,19 @@ public class GameHttpServer implements AutoCloseable {
     public GameHttpServer(CreateGameUseCase createGame, GetGameUseCase getGame,
                           MakeMoveUseCase makeMove, GetLegalMovesUseCase getLegalMoves, EvaluateGameUseCase evaluateGame,
                           CheckMoveUseCase checkMove) {
+        this(createGame, getGame, makeMove, getLegalMoves, evaluateGame, checkMove, null);
+    }
+
+    public GameHttpServer(CreateGameUseCase createGame, GetGameUseCase getGame,
+                          MakeMoveUseCase makeMove, GetLegalMovesUseCase getLegalMoves, EvaluateGameUseCase evaluateGame,
+                          CheckMoveUseCase checkMove, ApplyGameActionUseCase actions) {
         GameJson json = new GameJson(new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create());
         GameHttpController controller = new GameHttpController(createGame, getGame, makeMove, getLegalMoves,
                 evaluateGame, checkMove, json);
-        application = Javalin.create(config -> configure(config, controller));
+        application = Javalin.create(config -> {
+            configure(config, controller);
+            if (actions != null) new GameActionHttpRoutes(actions, json, evaluateGame).configure(config);
+        });
     }
 
     private static void configure(JavalinConfig config, GameHttpController controller) {

@@ -4,6 +4,11 @@ const messages = {
   PLAYER_NOT_FOUND: 'No se encontró tu perfil. Vuelve a iniciar sesión.',
   SERVICE_UNAVAILABLE: 'Comprueba que Game Service y Players Service estén en marcha.',
   SEARCH_CONFLICT: 'Esta búsqueda pertenece a otro jugador. Inicia una nueva búsqueda.',
+  GAME_FINISHED: 'La partida ya ha terminado. Se actualizará el resultado.',
+  NOT_PARTICIPANT: 'Solo los participantes pueden realizar esta acción.',
+  DRAW_OFFER_PENDING: 'Ya hay una oferta de tablas pendiente.',
+  NO_DRAW_OFFER: 'La oferta de tablas ya no está disponible.',
+  OWN_DRAW_OFFER: 'Solo el rival puede responder a tu oferta de tablas.',
 };
 
 export class HttpMatchmakingService extends MatchmakingService {
@@ -24,6 +29,7 @@ export class HttpMatchmakingService extends MatchmakingService {
   }
 
   async get(id) { return this.match(await this.request(`/matches/${encodeURIComponent(id)}`)); }
+  action(id, playerId, action) { return this.request(`/matches/${encodeURIComponent(id)}/actions`, 'POST', { playerId, action }); }
 
   async participants(id) {
     const data = await this.request(`/matches/${encodeURIComponent(id)}/players`);

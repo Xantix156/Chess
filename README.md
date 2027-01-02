@@ -308,7 +308,8 @@ reconstruyen la partida en PGN; el nucleo sigue sin conocer el formato.
 Cada partida se guarda como `data/games/{prefijo}/{id}.pgn`, utilizando las
 siete cabeceras estandar y movimientos SAN: capturas, desambiguacion entre
 piezas, enroques, promociones, jaque y mate. El resultado es `*` mientras sigue
-en curso, `1-0` o `0-1` en mate y `1/2-1/2` en ahogado. Los jugadores figuran
+en curso, `1-0` o `0-1` en mate o rendicion y `1/2-1/2` en ahogado o tablas
+acordadas. Los jugadores figuran
 como `?`, porque todavia no se modelan jugadores registrados.
 Referencia: [especificacion PGN](https://www.saremba.de/chessgml/standards/pgn/pgn-complete.htm).
 
@@ -383,6 +384,21 @@ Una victoria contra un rival con mayor elo suma 100 puntos al ganador y resta
 El perdedor nunca baja de cero y las tablas no cambian la puntuacion.
 Players registra cada encuentro puntuado en `rating_awards`, dentro de
 `players.db`, para impedir que los reintentos o recargas sumen puntos dos veces.
+
+Durante un encuentro, sus participantes disponen de `Rendirse` y `Ofrecer tablas`.
+La rendicion pide confirmacion; cancelarla o pulsar Escape conserva la partida.
+Una oferta se muestra en ambas ventanas y solo el rival puede aceptarla o
+rechazarla. Tambien se retira cuando el rival juega su respuesta. Aceptar tablas
+finaliza sin cambiar el elo; rendirse concede la victoria al rival y aplica la
+misma regla de puntuacion que el mate. Los espectadores no ven estos controles.
+
+Game conserva el resultado acordado mediante `GameResolution` y la oferta
+pendiente en `Game.drawOffer`. `GameAgreementRules` controla las acciones y
+`ApplyGameActionUseCase` las aplica dentro de la actualizacion atomica del
+repositorio. El PGN conserva el resultado y las etiquetas opcionales `Ending`
+y `DrawOfferedBy`, sin inventar movimientos. Los archivos anteriores siguen
+siendo legibles. Los estados HTTP `RESIGNED` y `DRAW_AGREED` bloquean movimientos,
+comprobaciones de jugadas y destinos legales igual que un mate o ahogado.
 
 `MatchmakingUseCases` usa el puerto `MatchmakingService` y el adaptador
 `HttpMatchmakingService`. `MatchSearchLoop` coordina espera y cancelacion;
@@ -795,12 +811,14 @@ de movimientos; no se almacena una copia que pueda quedar desactualizada:
 | `CHECK` | Rey en jaque, con al menos una jugada legal para continuar. |
 | `CHECKMATE` | Rey en jaque sin ninguna jugada legal; gana el otro color. |
 | `STALEMATE` | Sin jugadas legales y sin jaque; tablas por ahogado. |
+| `RESIGNED` | Un jugador se ha rendido; gana el otro color. |
+| `DRAW_AGREED` | Ambos jugadores han aceptado tablas; sin ganador. |
 | `UNPLAYABLE` | Falta un rey o hay reyes duplicados; no se presenta como ahogado. |
 
-`winner` es `White` o `Black` solo en mate. `checkedKing` indica la casilla
+`winner` es `White` o `Black` en mate o rendicion. `checkedKing` indica la casilla
 del rey en jaque o es `null`. El analisis considera todas las piezas del
 turno y las jugadas especiales, no solo las salidas del rey.
-Tras mate o ahogado, POST de movimientos devuelve `409 GAME_FINISHED`
+Tras mate, ahogado, rendicion o tablas acordadas, POST de movimientos devuelve `409 GAME_FINISHED`
 sin modificar la partida y la consulta de destinos devuelve una lista vacia.
 El bloqueo se comprueba dentro de la actualizacion atomica del repositorio.
 Las posiciones de una partida existente solo cambian mediante jugadas legales.
@@ -819,7 +837,7 @@ quedan bloqueados, mientras que el giro y las flechas de historial siguen dispon
 | 404 | `GAME_NOT_FOUND` | No existe la partida solicitada. |
 | 400 | `INVALID_MOVE` | Coordenadas incompletas o invalidas, geometria, bloqueo o rey inseguro. |
 | 409 | `WRONG_TURN` | La pieza elegida no pertenece al color con el turno actual. |
-| 409 | `GAME_FINISHED` | La partida termino por jaque mate o ahogado. |
+| 409 | `GAME_FINISHED` | La partida termino por mate, ahogado, rendicion o tablas acordadas. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | El POST no tiene tipo `application/json`. |
 | 500 | `INTERNAL_ERROR` | Fallo interno, por ejemplo al guardar o buscar. |
 

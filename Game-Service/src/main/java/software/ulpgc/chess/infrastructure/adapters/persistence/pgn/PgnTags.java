@@ -41,6 +41,7 @@ final class PgnTags {
         tags.put("GameId", game.id());
         tags.put("PlyCount", String.valueOf(game.history().size()));
         tags.put("StorageVersion", "1");
+        tags.putAll(new PgnAgreement().tags(game));
         String fen = positions.serialize(game.initialPosition());
         if (!fen.equals(INITIAL_FEN)) { tags.put("SetUp", "1"); tags.put("FEN", fen); }
         return tags;

@@ -10,12 +10,19 @@ public final class MatchProgressHttpRoutes {
     private final GetMatchParticipantsUseCase participants;
     private final CompleteMatchUseCase complete;
     private final Gson gson = new Gson();
+    private final ApplyMatchActionUseCase actions;
 
     public MatchProgressHttpRoutes(GetMatchParticipantsUseCase participants, CompleteMatchUseCase complete) {
+        this(participants, complete, null);
+    }
+
+    public MatchProgressHttpRoutes(GetMatchParticipantsUseCase participants, CompleteMatchUseCase complete, ApplyMatchActionUseCase actions) {
         this.participants = participants; this.complete = complete;
+        this.actions = actions;
     }
 
     void configure(JavalinConfig config, Handler preflight) {
+        if (actions != null) new MatchActionHttpRoutes(actions).configure(config, preflight);
         for (String prefix : new String[]{"", "/api"}) {
             config.routes.get(prefix + "/matches/{id}/players", this::players);
             config.routes.post(prefix + "/matches/{id}/result", this::finish);

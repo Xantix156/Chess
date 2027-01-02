@@ -30,6 +30,7 @@ public class CheckMoveUseCase implements Operation<CheckMoveUseCase.Input, GameR
         try {
             var game = repository.findById(input.id());
             if (game.isEmpty()) return GameResult.failure(GameError.GAME_NOT_FOUND);
+            if (game.get().resolution() != null) return GameResult.failure(GameError.GAME_FINISHED);
             validator.check(game.get().position(), input.move());
             rules.apply(game.get().position(), input.move());
             return GameResult.success(game.get());

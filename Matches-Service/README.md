@@ -260,7 +260,7 @@ API de Players, conservando el servicio propietario de los datos.
 `CompleteMatchUseCase` consulta Game mediante `GameOutcomeReader`. El navegador
 no decide el ganador ni la cantidad de puntos. Mientras la partida continua,
 devuelve `finished: false`; en ahogado devuelve `finished: true` sin puntuacion.
-En mate obtiene ganador y perdedor a partir del color y de los participantes
+En mate o rendicion obtiene ganador y perdedor a partir del color y de los participantes
 del encuentro, y solicita el cambio a Players mediante `RatingGateway`.
 
 Players calcula los 100 o 50 puntos y garantiza una unica aplicacion por ID de
@@ -268,6 +268,26 @@ encuentro en su propia base de datos. Asi se pueden reintentar peticiones si
 ambas ventanas notifican el mate o se pierde una respuesta. Los fallos de los
 servicios remotos producen 502 y permiten reintentar. No hay una transaccion
 distribuida entre servicios.
+
+## Rendicion y ofertas de tablas
+
+`POST /matches/{id}/actions` (tambien con `/api`) recibe `playerId` y `action`.
+Las acciones son `RESIGN`, `OFFER_DRAW`, `ACCEPT_DRAW` y `DECLINE_DRAW`.
+`ApplyMatchActionUseCase` comprueba que el ID corresponda a un participante y
+obtiene su color del encuentro; el cliente no elige el color del comando remoto.
+`HttpGameActionGateway` llama a `POST /games/{gameId}/actions` con ese color.
+
+Game aplica la accion y persiste el resultado u oferta en el PGN. Solo el rival
+puede responder a una oferta pendiente. Una respuesta jugada la rechaza
+implicitamente. La rendicion da la victoria al rival; las tablas acordadas
+terminan sin ganador. Al rendirse o aceptar tablas, Matches procesa tambien
+el resultado para actualizar el elo cuando corresponda.
+
+Una accion correcta devuelve 200 con `accepted: true`. Datos invalidos: 400;
+ID ajeno a los participantes: 403; encuentro ausente: 404; partida terminada,
+oferta propia o inexistente: 409. Los fallos de servicios remotos siguen
+devolviendo 502 y se pueden recuperar consultando el estado de la partida.
+La comprobacion usa el ID recibido; las sesiones de usuario siguen pendientes.
 
 ## Verificacion
 

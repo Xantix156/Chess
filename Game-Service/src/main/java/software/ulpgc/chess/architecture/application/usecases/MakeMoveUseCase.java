@@ -5,6 +5,7 @@ import software.ulpgc.chess.architecture.application.domain.MoveRules;
 import software.ulpgc.chess.architecture.application.domain.MoveValidator;
 import software.ulpgc.chess.architecture.application.Operation;
 import software.ulpgc.chess.architecture.application.model.GameError;
+import software.ulpgc.chess.architecture.application.model.Game;
 import software.ulpgc.chess.architecture.application.model.GameResult;
 import software.ulpgc.chess.architecture.application.model.Move;
 import software.ulpgc.chess.architecture.application.ports.GameRepository;
@@ -30,7 +31,7 @@ public class MakeMoveUseCase implements Operation<MakeMoveUseCase.Input, GameRes
     public GameResult execute(String id, Move move) {
         if (id == null || id.isBlank()) return GameResult.failure(GameError.GAME_NOT_FOUND);
         try {
-            return repository.update(id, game -> game.add(move, position -> rules.apply(position, move), validator))
+            return repository.update(id, game -> move(game, move))
                     .map(GameResult::success)
                     .orElseGet(() -> GameResult.failure(GameError.GAME_NOT_FOUND));
         } catch (InvalidMoveException exception) {
@@ -38,5 +39,11 @@ public class MakeMoveUseCase implements Operation<MakeMoveUseCase.Input, GameRes
         } catch (RuntimeException exception) {
             return GameResult.failure(GameError.INTERNAL_ERROR);
         }
+    }
+
+    private Game move(Game game, Move move) {
+        if (game.resolution() != null) throw new InvalidMoveException(GameError.GAME_FINISHED);
+        var next = game.add(move, position -> rules.apply(position, move), validator);
+        return rules.evaluate(next.position()).finished() ? next.withAgreement(null, null) : next;
     }
 }

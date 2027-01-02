@@ -4,4 +4,5 @@ export class MatchmakingService {
   async get(matchId) { throw new Error('Implement get(matchId)'); }
   async participants(matchId) { throw new Error('Implement participants(matchId)'); }
   async complete(matchId) { throw new Error('Implement complete(matchId)'); }
+  async action(matchId, playerId, action) { throw new Error('Implement action(matchId, playerId, action)'); }
 }

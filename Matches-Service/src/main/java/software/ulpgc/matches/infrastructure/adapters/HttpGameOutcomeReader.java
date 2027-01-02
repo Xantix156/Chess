@@ -23,8 +23,8 @@ public final class HttpGameOutcomeReader implements GameOutcomeReader {
             if (!id.equals(RemoteJson.id(response.body()))) throw new ServiceUnavailableException();
             var outcome = body.getAsJsonObject("outcome");
             return switch (outcome.get("status").getAsString()) {
-                case "CHECKMATE" -> winner(outcome.get("winner").getAsString());
-                case "STALEMATE" -> MatchOutcome.DRAW;
+                case "CHECKMATE", "RESIGNED" -> winner(outcome.get("winner").getAsString());
+                case "STALEMATE", "DRAW_AGREED" -> MatchOutcome.DRAW;
                 case "IN_PROGRESS", "CHECK", "UNPLAYABLE" -> MatchOutcome.ONGOING;
                 default -> throw new ServiceUnavailableException();
             };

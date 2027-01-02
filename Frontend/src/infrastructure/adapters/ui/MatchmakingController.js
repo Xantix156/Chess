@@ -2,6 +2,7 @@ import { MatchSearchLoop } from '../../../architecture/application/usecases/Matc
 import { MatchmakingPanel } from './MatchmakingPanel.js';
 import { MatchedGameSync } from './MatchedGameSync.js';
 import { MatchSession } from './MatchSession.js';
+import { MatchActions } from './MatchActions.js';
 import { hasActiveMatch } from '../../../architecture/application/model/match.js';
 import { isGameFinished } from '../../../architecture/application/model/position.js';
 
@@ -10,6 +11,7 @@ export class MatchmakingController {
     Object.assign(this, { matches, accounts, dialog, view });
     this.panel = new MatchmakingPanel(view); this.sync = new MatchedGameSync(view); this.identityVersion = 0;
     this.session = new MatchSession(matches, view, this.panel);
+    view.matchActions = new MatchActions(matches, view);
     this.loop = new MatchSearchLoop(matches, {
       waiting: () => this.panel.show('Buscando un jugador disponible…', true),
       found: search => this.join(search.match),
@@ -19,6 +21,7 @@ export class MatchmakingController {
   }
 
   start() {
+    this.view.matchActions.start();
     this.panel.button.addEventListener('click', () => this.find());
     this.panel.cancel.addEventListener('click', () => this.loop.cancel());
     this.dialog.onLogin = account => this.connected(account);
@@ -43,6 +46,7 @@ export class MatchmakingController {
   async connected(account) {
     const version = ++this.identityVersion;
     this.playerId = null;
+    this.view.playerId = null;
     if (this.match) this.view.playingColor = 'Spectator';
     await this.loop.cancel();
     this.profileTask = this.accounts.profile(account.id);
@@ -84,6 +88,7 @@ export class MatchmakingController {
   }
 
   role() {
+    this.view.playerId = this.playerId;
     this.view.playingColor = this.match.players.whitePlayerId === this.playerId ? 'White'
       : this.match.players.blackPlayerId === this.playerId ? 'Black' : 'Spectator';
     this.view.flipped = this.view.playingColor === 'Black';

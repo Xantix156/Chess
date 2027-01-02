@@ -5,6 +5,11 @@ export function describeOutcome(game) {
   const turn = game.position.state.turn === 'White' ? 'blancas' : 'negras';
   const finished = isGameFinished(game);
   switch (status) {
+    case 'RESIGNED': return { finished, visible: true, tone: 'mate', icon: '⚑', label: 'Partida terminada',
+      title: `Ganan las ${game.outcome.winner === 'White' ? 'blancas' : 'negras'}`,
+      description: `Las ${game.outcome.winner === 'White' ? 'negras' : 'blancas'} se han rendido.` };
+    case 'DRAW_AGREED': return { finished, visible: true, tone: 'draw', icon: '½', label: 'Partida terminada',
+      title: 'Tablas por acuerdo', description: 'Ambos jugadores han aceptado terminar la partida en tablas.' };
     case 'CHECKMATE': return { finished, visible: true, tone: 'mate', icon: '♚', label: 'Partida terminada',
       title: `Ganan las ${game.outcome.winner === 'White' ? 'blancas' : 'negras'}`,
       description: `Jaque mate. Las ${turn} no pueden proteger a su rey.` };

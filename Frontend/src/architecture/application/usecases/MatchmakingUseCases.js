@@ -10,6 +10,7 @@ export class MatchmakingUseCases {
   load(matchId) { return this.execute(async () => ({ status: 'MATCHED', match: await this.service.get(matchId) })); }
   participants(matchId) { return this.execute(() => this.service.participants(matchId), 'players'); }
   complete(matchId) { return this.execute(() => this.service.complete(matchId), 'completion'); }
+  action(matchId, playerId, action) { return this.execute(() => this.service.action(matchId, playerId, action), 'action'); }
 
   async execute(operation, field = 'search') {
     try { return { [field]: await operation(), error: null }; }

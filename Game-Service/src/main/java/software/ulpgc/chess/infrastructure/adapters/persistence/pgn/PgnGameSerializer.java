@@ -25,7 +25,7 @@ public final class PgnGameSerializer implements GameSerializer {
     }
 
     private String write(Game game) {
-        String result = results.of(game.position());
+        String result = results.of(game);
         return tags.write(game, result) + moves.write(game, result);
     }
 }

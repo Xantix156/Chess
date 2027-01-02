@@ -88,6 +88,7 @@ export class GamePanel {
     document.querySelectorAll('#workspace button').forEach(button => this.setButton(button, locked));
     document.querySelectorAll('#workspace input, #workspace textarea').forEach(input => { input.disabled = locked; });
     element('#workspace').setAttribute('aria-busy', String(this.view.busy));
+    this.view.matchActions?.render();
   }
 
   setButton(button, locked) {

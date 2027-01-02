@@ -3,7 +3,7 @@ export const EXAMPLE_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R 
 export const FILES = 'abcdefgh';
 
 export function isGameFinished(game) {
-  return game.outcome?.status === 'CHECKMATE' || game.outcome?.status === 'STALEMATE';
+  return ['CHECKMATE', 'STALEMATE', 'RESIGNED', 'DRAW_AGREED'].includes(game.outcome?.status);
 }
 
 export const SYMBOLS = {

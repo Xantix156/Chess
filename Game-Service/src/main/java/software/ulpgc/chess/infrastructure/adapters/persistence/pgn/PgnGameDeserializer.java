@@ -11,11 +11,13 @@ public final class PgnGameDeserializer implements GameDeserializer {
     private final PositionDeserializer positions;
     private final PgnHistoryReader history;
     private final PgnResult results;
+    private final MoveRules rules;
 
     public PgnGameDeserializer(PositionDeserializer positions, MoveRules rules) {
         this.positions = positions;
         this.history = new PgnHistoryReader(rules);
         this.results = new PgnResult(rules);
+        this.rules = rules;
     }
 
     @Override
@@ -26,10 +28,10 @@ public final class PgnGameDeserializer implements GameDeserializer {
         Instant createdAt = Instant.parse(document.required("CreatedAt"));
         Position initial = initial(document);
         List<GameEvent> moves = history.read(document, initial, createdAt);
-        Position last = moves.isEmpty() ? initial : moves.getLast().position();
-        results.require(last, document.required("Result"), document.moves().getLast());
+        Game game = new PgnAgreement().read(new Game(id, initial, moves, createdAt), document, rules);
+        results.require(game, document.required("Result"), document.moves().getLast());
         if (!document.required("PlyCount").equals(String.valueOf(moves.size()))) throw new IllegalArgumentException("Incorrect ply count");
-        return new Game(id, initial, moves, createdAt);
+        return game;
     }
 
     private void requireMetadata(PgnDocument document) {

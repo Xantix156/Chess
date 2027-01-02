@@ -12,7 +12,7 @@ final class GameJsonView {
 
     Object game(Game game, GameOutcome outcome) {
         var result = new OutcomeResponse(outcome.status(), outcome.winner(), coordinate(outcome.checkedKing()));
-        return new GameResponse(game.id(), position(game.position()), result);
+        return new GameResponse(game.id(), position(game.position()), result, game.drawOffer());
     }
 
     Object history(Game game) {
@@ -62,7 +62,7 @@ final class GameJsonView {
     private record MoveResponse(String from, String to, String promotion) {}
     private record HistoryResponse(String id, String createdAt, String initialFen, List<HistoryEventResponse> events) {}
     private record HistoryEventResponse(int index, String type, MoveResponse move, String fen, String occurredAt) {}
-    private record GameResponse(String id, PositionResponse position, OutcomeResponse outcome) {}
+    private record GameResponse(String id, PositionResponse position, OutcomeResponse outcome, Color drawOffer) {}
     private record OutcomeResponse(GameStatus status, Color winner, String checkedKing) {}
     private record PositionResponse(Map<String, Piece> board, StateResponse state) {}
     private record StateResponse(Color turn, boolean whiteKingSideCastling, boolean whiteQueenSideCastling,

@@ -6,5 +6,9 @@ public enum GameError {
     INVALID_MOVE,
     WRONG_TURN,
     GAME_FINISHED,
+    INVALID_ACTION,
+    DRAW_OFFER_PENDING,
+    NO_DRAW_OFFER,
+    OWN_DRAW_OFFER,
     INTERNAL_ERROR
 }

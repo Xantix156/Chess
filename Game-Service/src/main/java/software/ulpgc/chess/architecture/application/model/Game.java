@@ -8,13 +8,23 @@ import java.util.Objects;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
-public record Game(String id, Position initialPosition, List<GameEvent> history, Instant createdAt)
+public record Game(String id, Position initialPosition, List<GameEvent> history, Instant createdAt,
+                   GameResolution resolution, Color drawOffer)
         implements Iterable<Position> {
     public Game {
         if (id == null || id.isBlank()) throw new IllegalArgumentException("A game needs an identifier");
         Objects.requireNonNull(initialPosition);
         Objects.requireNonNull(createdAt);
         history = List.copyOf(history);
+        if (resolution != null && drawOffer != null) throw new IllegalArgumentException("A finished game cannot have a draw offer");
+    }
+
+    public Game(String id, Position initialPosition, List<GameEvent> history, Instant createdAt) {
+        this(id, initialPosition, history, createdAt, null, null);
+    }
+
+    public Game withAgreement(GameResolution resolution, Color drawOffer) {
+        return new Game(id, initialPosition, history, createdAt, resolution, drawOffer);
     }
 
     public Game(String id, Position position) {
@@ -43,7 +53,8 @@ public record Game(String id, Position initialPosition, List<GameEvent> history,
     private Game append(GameEvent event) {
         List<GameEvent> events = new ArrayList<>(history);
         events.add(event);
-        return new Game(id, initialPosition, events, createdAt);
+        Color offer = drawOffer == position().state().turn() ? drawOffer : null;
+        return new Game(id, initialPosition, events, createdAt, resolution, offer);
     }
 
     @Override

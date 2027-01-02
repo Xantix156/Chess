@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import software.ulpgc.chess.architecture.application.ports.GameRepository;
 import software.ulpgc.chess.architecture.application.ports.PositionDeserializer;
 import software.ulpgc.chess.architecture.application.usecases.CheckMoveUseCase;
+import software.ulpgc.chess.architecture.application.usecases.ApplyGameActionUseCase;
 import software.ulpgc.chess.infrastructure.adapters.persistence.GamePersistence;
 import software.ulpgc.chess.architecture.application.usecases.CreateGameUseCase;
 import software.ulpgc.chess.architecture.application.usecases.GetGameUseCase;
@@ -42,7 +43,7 @@ public class Main {
         var getLegalMoves = new GetLegalMovesUseCase(repository, rules);
         var evaluateGame = new EvaluateGameUseCase(rules);
         var checkMove = new CheckMoveUseCase(repository, rules);
-        return new GameHttpServer(createGame, getGame, makeMove, getLegalMoves, evaluateGame, checkMove);
+        return new GameHttpServer(createGame, getGame, makeMove, getLegalMoves, evaluateGame, checkMove, new ApplyGameActionUseCase(repository, rules));
     }
 
     private static void start(GameHttpServer server) {
