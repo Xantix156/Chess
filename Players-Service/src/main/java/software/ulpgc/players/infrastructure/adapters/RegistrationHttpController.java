@@ -7,6 +7,8 @@ import software.ulpgc.players.architecture.application.usecases.RegisterPlayerUs
 import java.util.concurrent.TimeUnit;
 
 final class RegistrationHttpController {
+    public record Input(String username, String password) {}
+
     private final RegisterPlayerUseCase register;
     private final AuthenticationJson json;
     private final AuthenticationHttpRequest request;
@@ -16,12 +18,12 @@ final class RegistrationHttpController {
         this.register = register;
         this.json = json;
         response = new AuthenticationHttpResponse(json);
-        request = new AuthenticationHttpRequest(json, response);
+        request = new AuthenticationHttpRequest(response);
     }
 
     void register(Context context) {
         context.with(RateLimitPlugin.class).requestPerTimeUnit(10, TimeUnit.MINUTES);
-        request.credentials(context, input -> respond(context,
+        request.credentials(context, json::registration, input -> respond(context,
                 register.execute(new RegisterPlayerUseCase.Input(input.username(), input.password()))));
     }
 

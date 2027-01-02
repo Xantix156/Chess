@@ -14,9 +14,19 @@ final class AuthenticationJson {
     }
 
     LoginUseCase.Input credentials(String body) {
+        JsonObject request = object(body);
+        return new LoginUseCase.Input(text(request, "username"), text(request, "password"));
+    }
+
+    RegistrationHttpController.Input registration(String body) {
+        JsonObject request = object(body);
+        return new RegistrationHttpController.Input(text(request, "username"), text(request, "password"));
+    }
+
+    private JsonObject object(String body) {
         JsonObject request = gson.fromJson(body, JsonObject.class);
         if (request == null) throw new JsonParseException("Expected a JSON object");
-        return new LoginUseCase.Input(text(request, "username"), text(request, "password"));
+        return request;
     }
 
     String identity(Identity identity) {

@@ -11,6 +11,7 @@
     <modules>
         <module>Game-Service</module>
         <module>Players-Service</module>
+        <module>Matches-Service</module>
     </modules>
 
     <properties>

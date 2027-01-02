@@ -2,7 +2,7 @@
 
 Proyecto de salas de ajedrez organizado por servicios Maven. El proyecto raiz
 agrega los modulos y centraliza la version de Java y de las dependencias.
-Actualmente contiene los modulos `Game-Service` y `Players-Service`.
+Actualmente contiene los modulos `Game-Service`, `Players-Service` y `Matches-Service`.
 El codigo de los servicios retirados se conserva en `legacy-services`, fuera
 del reactor Maven y de la ejecucion habitual.
 El frontend mantiene su codigo independiente en `Frontend`, con HTML, CSS y
@@ -46,6 +46,21 @@ nombre conservan ID, fecha y elo. Las cuentas sin perfil reciben uno nuevo.
 La importacion es transaccional y repetible; un conflicto detiene la migracion
 sin sobrescribir las cuentas. El archivo antiguo no se utiliza para registrar
 ni autenticar y puede archivarse tras verificar la migracion.
+
+## Matches Service
+
+`Matches-Service` contiene la base del servicio de encuentros: modelo, puertos
+y casos de uso de creacion y consulta. Un encuentro relaciona el ID de una
+partida de Game Service con dos perfiles distintos de Players Service y
+establece quien juega con blancas y negras.
+
+El nucleo solo depende de Java estandar. Los casos de uso reciben directamente
+`MatchRepository` y `MatchIdGenerator`, sin `Operation`. La fase actual se
+verifica con `mvn -pl Matches-Service verify`; los adaptadores HTTP, SQLite y
+la comunicacion con los otros servicios se incorporaran despues.
+
+El [README de Matches Service](Matches-Service/README.md) explica el modelo,
+los contratos de los puertos, las validaciones y las pruebas.
 
 ## Estructura de Game Service
 
@@ -545,7 +560,8 @@ flechas de movimientos, sin cambiar la partida guardada.
 
 Players Service guarda cuentas y perfiles en SQLite, registra usuarios y
 comprueba el login. Mantiene nombres unicos, elo no negativo y consultas por
-ID o nombre. Matches Service y las sesiones quedan pendientes.
+ID o nombre. Matches Service ya tiene su nucleo de creacion y consulta de
+encuentros; su infraestructura y las sesiones de usuario quedan pendientes.
 
 ## Contrato HTTP
 
