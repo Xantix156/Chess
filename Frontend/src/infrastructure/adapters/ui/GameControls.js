@@ -1,5 +1,3 @@
-import { INITIAL_FEN } from '../../../architecture/application/model/position.js';
-
 const element = selector => document.querySelector(selector);
 const on = (selector, action) => element(selector).addEventListener('click', action);
 
@@ -7,7 +5,6 @@ export class GameControls {
   constructor(view) { this.view = view; }
 
   bind() {
-    on('#create-game', () => this.view.run(() => this.view.useCases.create(INITIAL_FEN), 'Partida creada. Juegan las blancas.'));
     on('#flip-board', () => { this.view.flipped = !this.view.flipped; this.view.render(); });
     on('#refresh-game', () => this.view.load(this.view.game.id));
     on('#copy-link', () => this.copyLink());
@@ -26,7 +23,7 @@ export class GameControls {
 
   loadSharedGame() {
     const id = new URL(location.href).searchParams.get('game');
-    if (id) this.view.load(id);
+    if (id) return this.view.load(id);
   }
 
   sync(game) {

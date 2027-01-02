@@ -34,7 +34,7 @@ export class GameView {
   start() {
     this.controls.bind();
     this.render();
-    this.controls.loadSharedGame();
+    this.ready = this.controls.loadSharedGame() || Promise.resolve();
   }
 
   get destinations() { return this.hints.destinations; }
@@ -95,6 +95,7 @@ export class GameView {
     const historyError = await this.historyView.load(game);
     this.render();
     if (isGameFinished(game)) document.querySelector('#game-notice').scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    await this.onGameChanged?.(game);
     return historyError;
   }
 }

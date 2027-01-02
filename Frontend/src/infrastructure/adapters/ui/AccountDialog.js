@@ -3,6 +3,7 @@ import { AccountForm } from './AccountForm.js';
 export class AccountDialog {
   constructor(useCases, dialog = document.querySelector('#account-dialog')) {
     this.useCases = useCases; this.dialog = dialog; this.form = new AccountForm(dialog); this.busy = false;
+    this.account = null; this.onLogin = () => {};
   }
 
   start() {
@@ -61,6 +62,7 @@ export class AccountDialog {
   }
 
   verified(account) {
+    this.account = account;
     this.form.form.hidden = this.form.get('tabs').hidden = true;
     this.form.get('success').hidden = false;
     this.form.get('title').textContent = 'Tu acceso, comprobado.';
@@ -71,5 +73,6 @@ export class AccountDialog {
     document.querySelector('#account-verified').hidden = false;
     document.querySelector('#account-trigger-label').textContent = account.username;
     this.form.get('return').focus();
+    this.onLogin(account);
   }
 }

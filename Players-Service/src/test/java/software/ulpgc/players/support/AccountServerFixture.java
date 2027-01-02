@@ -19,6 +19,6 @@ public final class AccountServerFixture {
                 new UuidAccountIdGenerator(), new UuidPlayerIdGenerator());
         return new PlayerHttpServer(new CreatePlayerUseCase(players, new UuidPlayerIdGenerator()),
                 new GetPlayerUseCase(players), new UpdatePlayerUseCase(players), new FindPlayerByNameUseCase(players),
-                new AccountHttpRoutes(login, register, List.of("http://127.0.0.1:7070")));
+                new AccountHttpRoutes(login, register, new GetAccountPlayerUseCase(new SqliteAccountPlayerRepository(database)), List.of("http://127.0.0.1:7070")));
     }
 }

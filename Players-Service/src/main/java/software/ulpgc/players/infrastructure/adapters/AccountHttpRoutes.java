@@ -13,12 +13,14 @@ public final class AccountHttpRoutes {
     private final AuthenticationHttpController login;
     private final RegistrationHttpController register;
     private final AccountCors cors;
+    private final AccountPlayerHttpController player;
 
-    public AccountHttpRoutes(LoginUseCase login, RegisterPlayerUseCase register, List<String> origins) {
+    public AccountHttpRoutes(LoginUseCase login, RegisterPlayerUseCase register, GetAccountPlayerUseCase player, List<String> origins) {
         var json = new AuthenticationJson(new GsonBuilder().setStrictness(Strictness.STRICT).create());
         this.login = new AuthenticationHttpController(login, json);
         this.register = new RegistrationHttpController(register, json);
         cors = new AccountCors(origins);
+        this.player = new AccountPlayerHttpController(player);
     }
 
     void configure(JavalinConfig config) {
@@ -29,6 +31,7 @@ public final class AccountHttpRoutes {
         config.routes.before(context -> context.header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff"));
         cors.configure(config);
         for (String prefix : new String[]{"", "/api"}) {
+            config.routes.get(prefix + "/accounts/{id}/player", player::get);
             route(config, prefix + "/accounts/login", login::login);
             route(config, prefix + "/auth/login", login::login);
             route(config, prefix + "/accounts/register", register::register);

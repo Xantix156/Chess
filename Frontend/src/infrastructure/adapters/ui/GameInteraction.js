@@ -8,6 +8,7 @@ export class GameInteraction {
   async select(square) {
     const view = this.view;
     if (view.busy || view.choosingPromotion || view.reviewing) return;
+    if (!this.ownTurn()) { view.feedback('Es el turno de tu rival.', 'info'); return; }
     const action = this.selection(square);
     if (action.move) await this.play(action.move);
     else {
@@ -56,6 +57,7 @@ export class GameInteraction {
   }
 
   beginDrag(from) {
+    if (!this.ownTurn()) return;
     if (this.view.busy || this.view.choosingPromotion || this.view.reviewing || isGameFinished(this.view.game)) return;
     this.view.clearHints();
     this.view.selected = from;
@@ -65,9 +67,12 @@ export class GameInteraction {
   }
 
   async drop(from, to) {
+    if (!this.ownTurn()) return;
     const { game, busy } = this.view;
     if (busy || this.view.reviewing || isGameFinished(game) || !game.id || !game.position.board[from]?.startsWith(game.position.state.turn)) return;
     this.view.selected = from;
     await this.view.select(to);
   }
+
+  ownTurn() { return !this.view.playingColor || this.view.game.position.state.turn === this.view.playingColor; }
 }

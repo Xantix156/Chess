@@ -16,11 +16,17 @@ public class PlayerHttpServer implements AutoCloseable {
 
     public PlayerHttpServer(CreatePlayerUseCase create, GetPlayerUseCase get,
                             UpdatePlayerUseCase update, FindPlayerByNameUseCase findByName, AccountHttpRoutes accounts) {
+        this(create, get, update, findByName, accounts, null);
+    }
+
+    public PlayerHttpServer(CreatePlayerUseCase create, GetPlayerUseCase get,
+                            UpdatePlayerUseCase update, FindPlayerByNameUseCase findByName, AccountHttpRoutes accounts, RatingHttpRoutes ratings) {
         var gson = new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create();
         var controller = new PlayerHttpController(create, get, update, findByName, new PlayerJson(gson));
         application = Javalin.create(config -> {
             configure(config, controller);
             if (accounts != null) accounts.configure(config);
+            if (ratings != null) ratings.configure(config);
         });
     }
 

@@ -1,6 +1,7 @@
 import { isGameFinished } from '../../../architecture/application/model/position.js';
 import { describeOutcome } from './GameOutcomeView.js';
 import { pieceName } from './BoardView.js';
+import { hasActiveMatch } from '../../../architecture/application/model/match.js';
 
 const element = selector => document.querySelector(selector);
 const text = (selector, value) => { element(selector).textContent = value; };
@@ -23,7 +24,8 @@ export class GamePanel {
   renderBoard(outcome) {
     const { flipped, selected, destinations, board, reviewing } = this.view;
     const game = this.view.displayGame;
-    board.render(game.position.board, flipped, selected, game.id && !outcome.finished && !reviewing ? game.position.state.turn : null,
+    const ownTurn = !this.view.playingColor || game.position.state.turn === this.view.playingColor;
+    board.render(game.position.board, flipped, selected, game.id && !outcome.finished && !reviewing && ownTurn ? game.position.state.turn : null,
       destinations, game.outcome?.checkedKing);
     board.element.classList.toggle('finished', outcome.finished);
     board.element.classList.toggle('reviewing', reviewing);
@@ -61,7 +63,11 @@ export class GamePanel {
 
   renderPlayer(side, color, outcome) {
     const { board, state } = this.view.displayGame.position;
-    text(`#${side}-color`, color === 'White' ? 'Blancas' : 'Negras');
+    const profile = this.view.participants?.[color];
+    text(`#${side}-color`, profile?.name ?? (color === 'White' ? 'Blancas' : 'Negras'));
+    element(`#${side}-color`).title = profile?.name ?? '';
+    element(`#${side}-elo`).hidden = !profile;
+    text(`#${side}-elo`, profile ? `${profile.elo} elo` : '');
     text(`#${side}-count`, `${Object.values(board).filter(piece => piece.startsWith(color)).length} piezas`);
     element(`#${side}-turn`).hidden = outcome.finished || state.turn !== color;
     const token = element(`#${side}-color`).closest('.player-strip').querySelector('.player-token');
@@ -86,6 +92,9 @@ export class GamePanel {
 
   setButton(button, locked) {
     if (button.closest('#promotion-dialog') || button.closest('.account-card')) return;
+    if (button.hasAttribute('data-matchmaking')) {
+      button.disabled = locked || button.dataset.locked === 'true' || (button.id === 'find-match' && hasActiveMatch(this.view)); return;
+    }
     if (button.hasAttribute('data-history-step')) {
       button.disabled = locked || !this.view.replay.canStep(Number(button.dataset.historyStep));
     } else {

@@ -15,6 +15,11 @@ export class AccountUseCases {
     return this.validate(username, password) || this.execute(() => this.service.login({ username, password }));
   }
 
+  async profile(accountId) {
+    try { return { player: await this.service.profile(accountId), error: null }; }
+    catch { return { player: null, error: { message: 'No se pudo cargar tu perfil de jugador. Vuelve a iniciar sesión.' } }; }
+  }
+
   validate(username, password) {
     if (!username?.trim() || [...username.trim()].length > 50 || /[\u0000-\u001f\u007f-\u009f]/u.test(username)) {
       return this.failure('Introduce un nombre de entre 1 y 50 caracteres, sin saltos de línea.', 'username');

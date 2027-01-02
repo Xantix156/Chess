@@ -52,8 +52,8 @@ el mismo nombre tras recortarlos. La consulta utiliza la misma comparacion.
 
 Al crear un perfil se asigna siempre elo 1000. El constructor de `Player` y
 `withElo` rechazan valores negativos, y cambiar el nombre conserva la puntuacion.
-No se ha incorporado todavia el calculo de puntuaciones a partir de resultados
-de partidas ni un endpoint publico para cambiar el elo.
+La puntuacion se actualiza al procesar el resultado de un encuentro. El PUT de
+perfil sigue cambiando solamente el nombre; no permite elegir un elo arbitrario.
 
 Los controladores reciben directamente los casos de uso por constructor.
 Estos usan puertos inyectados; los de perfiles devuelven `PlayerResult` con
@@ -189,8 +189,9 @@ Renombrar el perfil conserva el enlace por ID y no cambia el nombre de login.
 | --- | --- | --- |
 | POST | `/api/accounts/register` | 201: cuenta y perfil creados. |
 | POST | `/api/accounts/login` | 200: credenciales correctas. |
+| GET | `/api/accounts/{id}/player` | 200: perfil asociado a la cuenta; 404 si no existe. |
 
-Ambas rutas admiten el alias sin `/api`. Se mantienen en el mismo puerto los
+Estas rutas admiten el alias sin `/api`. Se mantienen en el mismo puerto los
 alias `/auth/login`, `/auth/accounts` y `/registrations`, con y sin `/api`.
 Ya no existen servidores separados de autenticacion y registro.
 
@@ -199,6 +200,33 @@ El registro exige 12 a 128 caracteres Unicode y rechaza contrasenas en blanco.
 El login admite contrasenas antiguas mas cortas. El hash Argon2id y su
 verificacion utilizan Password4j; las contrasenas no se recortan.
 Las respuestas correctas contienen solo `id` y `username`, sin hash ni elo.
+
+La consulta del perfil devuelve el formato de `PlayerJson`, igual que
+`GET /players/{id}`. `GetAccountPlayerUseCase` usa el puerto
+`AccountPlayerRepository`; `SqliteAccountPlayerRepository` consulta el enlace
+`accounts.player_id`, que se conserva al renombrar el perfil. El frontend usa
+ese ID para buscar rival. Durante la partida muestra el nombre y elo de ambos
+perfiles, sin almacenar la contrasena.
+
+## Puntuacion de los encuentros
+
+`AwardRatingUseCase` usa `RatingRepository` y la regla de dominio `RatingPolicy`.
+Si el ganador tiene menos elo que el perdedor, gana 100 puntos y el perdedor
+pierde 100. Con mas elo o con la misma puntuacion, el cambio es de 50 puntos.
+La puntuacion del perdedor se limita a cero. Las tablas no modifican el elo.
+
+Matches Service envia `POST /rating-results` o `/api/rating-results` con
+`matchId`, `winnerId` y `loserId`. El cuerpo no elige la cantidad de puntos.
+Una respuesta correcta contiene esos identificadores y `points`.
+Los datos invalidos devuelven 400, un jugador inexistente 404 y un resultado
+distinto para un encuentro ya puntuado 409.
+
+`SqliteRatingRepository` lee ambos perfiles, aplica la regla y guarda las dos
+puntuaciones y el registro en `rating_awards` en una transaccion SQLite
+`IMMEDIATE`. Su clave primaria es `match_id`: repetir el resultado devuelve
+la asignacion original sin volver a modificar los perfiles, incluso tras
+reiniciar o recibir peticiones simultaneas. El esquema adicional se crea
+automaticamente al arrancar el Main; no sustituye los jugadores existentes.
 
 El registro devuelve 400 por datos invalidos, 409 por un nombre ocupado y 429
 al superar el limite. El login devuelve 400 por datos invalidos y 401 por

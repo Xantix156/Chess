@@ -41,6 +41,10 @@ h1{font-size:37px;font-weight:650;letter-spacing:-1.5px;line-height:1.2;margin:0
 .icon-button>span{font-size:18px;color:var(--cyan)}
 .icon-button:not(:disabled):hover{border-color:#00d9ff66}
 .player-strip{height:64px;display:flex;gap:11px;align-items:center}
+.player-strip>div{min-width:0;flex:1}
+.player-strip strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player-elo{color:var(--cyan);font-weight:650;margin-right:10px}
+.player-token,.turn-marker{flex-shrink:0}
 .player-token{width:35px;height:35px;border-radius:12px;display:grid;place-items:center;font:27px "Segoe UI Symbol",serif}
 .dark-token{background:#080d1c;color:#b7c8e2;border:1px solid var(--line)}
 .light-token{background:#dce5f4;color:#141d30;border:1px solid #f1f5ff}
@@ -174,6 +178,9 @@ label{display:block;font-size:11px;font-weight:600;margin:0 0 9px;color:#c1cce0}
 .account-trigger svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .account-trigger span{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-trigger:hover{border-color:var(--cyan);background:#00d9ff14}
+.cancel-search{width:100%;margin-top:10px;min-height:42px}
+#find-match-label{font-size:inherit;margin:0}
+#find-match.searching{background:linear-gradient(110deg,#163d59,#34265c);color:var(--ink);box-shadow:0 0 20px #00d9ff12}
 .account-card{padding:23px;border:1px solid #a855f747;border-radius:16px;background:radial-gradient(ellipse at 100% 0,#a855f718,transparent 70%),var(--panel);box-shadow:0 12px 30px #0000001f}
 .account-card-heading{display:flex;align-items:center;gap:12px;margin-bottom:14px;min-width:0}
 .account-card-heading>div{min-width:0}

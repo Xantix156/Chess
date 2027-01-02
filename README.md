@@ -49,15 +49,23 @@ ni autenticar y puede archivarse tras verificar la migracion.
 
 ## Matches Service
 
-`Matches-Service` contiene la base del servicio de encuentros: modelo, puertos
-y casos de uso de creacion y consulta. Un encuentro relaciona el ID de una
+`Matches-Service` contiene el servicio de encuentros: modelo, puertos,
+casos de uso de creacion y consulta y adaptadores HTTP y SQLite. Un encuentro relaciona el ID de una
 partida de Game Service con dos perfiles distintos de Players Service y
 establece quien juega con blancas y negras.
 
 El nucleo solo depende de Java estandar. Los casos de uso reciben directamente
-`MatchRepository` y `MatchIdGenerator`, sin `Operation`. La fase actual se
-verifica con `mvn -pl Matches-Service verify`; los adaptadores HTTP, SQLite y
-la comunicacion con los otros servicios se incorporaran despues.
+`MatchRepository` y `MatchIdGenerator`, sin `Operation`. Ejecutar
+`software.ulpgc.matches.Main` o `mvn -pl Matches-Service compile exec:exec`
+arranca en `127.0.0.1:7072` y crea `db/sqlite/matches.db`. `POST /matches`
+crea un encuentro y `GET /matches/{id}` lo consulta; ambos admiten `/api`.
+SQLite evita que una partida pertenezca a dos encuentros. Configuracion:
+`MATCHES_SERVICE_HOST`, `MATCHES_SERVICE_PORT` y `MATCHES_DB_PATH`.
+Se verifica con `mvn -pl Matches-Service verify`. La busqueda de rival usa la
+API de Players para comprobar el perfil y la de Game para crear la partida.
+La cola se guarda en SQLite; dos jugadores reciben el mismo encuentro y partida.
+`POST /api/matchmaking/search` busca o consulta una asignacion y
+`DELETE /api/matchmaking/{requestId}` cancela una busqueda pendiente.
 
 El [README de Matches Service](Matches-Service/README.md) explica el modelo,
 los contratos de los puertos, las validaciones y las pruebas.
@@ -352,9 +360,37 @@ confirmacion de contrasena y, al completarse, permite probar el login con el
 nombre ya rellenado. Se muestran mensajes para nombres repetidos, credenciales
 incorrectas, limite de intentos y servicios no disponibles.
 
-Para probar cuentas desde la interfaz, recargar Maven y ejecutar o reiniciar
-los `Main` de Players Service (7071) y Game Service (7070).
+Para probar cuentas y buscar rival, recargar Maven y ejecutar o reiniciar
+los `Main` de Game Service (7070), Players Service (7071) y Matches Service (7072).
 Abrir `http://127.0.0.1:7070/`; no hace falta Node.
+
+Iniciar sesion y pulsar `Buscar partida`. El boton muestra la espera y permite
+cancelarla. Para probar el encuentro, abrir otra ventana con una cuenta distinta
+y buscar tambien: ambos navegadores cargan la misma partida. Quien espera
+primero juega con blancas; el segundo, con negras y el tablero girado.
+La interfaz permite mover el propio color y consulta los movimientos del rival
+cada 1,5 segundos, sin interrumpir una seleccion ni la revision del historial.
+
+Cada lado del tablero muestra el nombre y elo del participante correspondiente,
+tambien con el tablero girado. `Buscar partida` queda deshabilitado mientras
+el encuentro esta en curso, incluyendo al recargar o revisar su historial.
+Al terminar, `MatchSession` solicita a Matches la comprobacion del resultado
+real en Game y actualiza los perfiles mostrados. Si falla la comunicacion,
+se reintenta automaticamente. El boton vuelve a habilitarse al completar ese paso.
+
+Una victoria contra un rival con mayor elo suma 100 puntos al ganador y resta
+100 al perdedor; contra uno de menor o igual elo, el cambio es de 50 puntos.
+El perdedor nunca baja de cero y las tablas no cambian la puntuacion.
+Players registra cada encuentro puntuado en `rating_awards`, dentro de
+`players.db`, para impedir que los reintentos o recargas sumen puntos dos veces.
+
+`MatchmakingUseCases` usa el puerto `MatchmakingService` y el adaptador
+`HttpMatchmakingService`. `MatchSearchLoop` coordina espera y cancelacion;
+`MatchmakingController` integra cuenta, encuentro y tablero; `MatchedGameSync`
+actualiza la partida. La API publica de Matches se configura mediante el meta
+`matches-service-url` (por defecto, mismo host y puerto 7072, con `/api`).
+El servidor usa `GAME_SERVICE_URL` y `PLAYERS_SERVICE_URL` para comunicarse
+con los otros servicios y `MATCHES_CORS_ORIGINS` para permitir el frontend.
 
 `AccountUseCases` depende del puerto frontend `AccountService`, implementado por
 `HttpAccountService`. Los formularios se organizan en `AccountDialog` y
@@ -372,14 +408,20 @@ El acceso mostrado es una comprobacion de credenciales para esta pagina;
 todavia no existe una sesion ni un token que se conserve al recargar. La
 contrasena se borra al cerrar el formulario o completar con exito la operacion y no se
 guarda en almacenamiento del navegador. Se puede seguir usando el tablero
-sin comprobar una cuenta.
+sin comprobar una cuenta cuando no hay un encuentro asociado. Al recargar un
+enlace con `match`, se recupera el tablero como espectador y hay que iniciar
+sesion de nuevo para que la interfaz reconozca al participante. El perfil se
+consulta mediante `/api/accounts/{id}/player`, conservando su ID aunque cambie
+de nombre. La limitacion por color pertenece a la interfaz; las APIs todavia
+no verifican la identidad mediante sesiones o tokens.
 
-La ejecucion habitual usa un unico proceso Java: ejecutar `Main` y abrir
-`http://127.0.0.1:7070/`. La interfaz utiliza `/api/games` en ese mismo origen.
+Game Service sirve la interfaz al ejecutar su `Main` y abrir
+`http://127.0.0.1:7070/`. Cuentas y busqueda requieren tambien sus respectivos
+servicios. La interfaz utiliza `/api/games` en el origen de la pagina.
 Las rutas originales `/games` continuan disponibles para otros clientes.
 
 El frontend incluye un tablero de 64 casillas, inspeccion de piezas, giro de
-orientacion, creacion de partidas desde la posicion inicial, enlace compartible,
+orientacion, busqueda de rival para partidas desde la posicion inicial, enlace compartible,
 recarga manual y dos flechas para recorrer el historial. No muestra campos
 de identificador ni editor FEN; la partida se recupera mediante su enlace.
 
@@ -518,9 +560,11 @@ $env:GAME_API_URL = "http://127.0.0.1:8080"
 node Frontend/server.mjs
 ```
 
-El ID se incorpora al enlace `/?game={id}`. Otro navegador puede recuperar la
-partida con ese enlace mientras el mismo backend conserve sus datos. La
-sincronizacion es manual mediante Recargar; todavia no hay salas ni WebSocket.
+El ID se incorpora al enlace `/?game={id}` y los encuentros anaden `match={id}`.
+Otro navegador puede recuperar la partida con ese enlace mientras el mismo
+backend conserve sus datos. Los encuentros se actualizan automaticamente
+mediante consultas periodicas; los enlaces sin encuentro usan Recargar.
+Todavia no hay WebSocket.
 
 ## Lectura FEN
 
@@ -560,8 +604,9 @@ flechas de movimientos, sin cambiar la partida guardada.
 
 Players Service guarda cuentas y perfiles en SQLite, registra usuarios y
 comprueba el login. Mantiene nombres unicos, elo no negativo y consultas por
-ID o nombre. Matches Service ya tiene su nucleo de creacion y consulta de
-encuentros; su infraestructura y las sesiones de usuario quedan pendientes.
+ID o nombre. Matches Service crea y consulta encuentros por HTTP y los guarda
+en SQLite. La busqueda integra los tres servicios mediante sus APIs HTTP.
+Las sesiones de usuario quedan pendientes.
 
 ## Contrato HTTP
 
@@ -694,8 +739,8 @@ Reglas coordinadas por `MoveRules` y sus reglas de movimiento por pieza:
 Reglas de referencia: [Leyes del Ajedrez de la FIDE, articulos 3.7 a 3.9 y 5.1 a 5.2](https://handbook.fide.com/chapter/E012023).
 Se detectan jaque, jaque mate y tablas por ahogado. No se detectan otras
 causas de tablas (repeticion, material insuficiente o regla de movimientos).
-Tampoco hay asignacion de colores a
-usuarios: cualquier cliente puede mover el color que tenga el turno.
+Matches asigna colores a los participantes y la interfaz los respeta, pero
+la API de Game permite mover el color del turno sin autenticar al cliente.
 
 `InMemoryGameRepository.update` usa `ConcurrentHashMap.computeIfPresent` para
 leer, validar y guardar cada jugada atomicamente. Dos peticiones del mismo

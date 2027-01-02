@@ -55,6 +55,21 @@ class RegistrationHttpTest {
     }
 
     @Test
+    void accountProfileLookupUsesTheStableLinkAfterRenaming() throws Exception {
+        var created = client.post("/api/accounts/register", body("Ana", PASSWORD));
+        String accountId = json(created).get("id").getAsString();
+        var profile = client.send("GET", "/api/accounts/" + accountId + "/player", null, "application/json");
+        assertEquals(200, profile.statusCode());
+        String playerId = json(profile).get("id").getAsString();
+        assertNotEquals(accountId, playerId);
+        assertEquals(200, client.send("PUT", "/players/" + playerId, "{\"name\":\"Nuevo nombre\"}", "application/json").statusCode());
+        var renamed = client.send("GET", "/accounts/" + accountId + "/player", null, "application/json");
+        assertEquals("Nuevo nombre", json(renamed).get("name").getAsString());
+        assertEquals(playerId, json(renamed).get("id").getAsString());
+        assertFalse(renamed.body().contains("password"));
+    }
+
+    @Test
     void aliasesShareUniquenessAndTheExistingPasswordRemainsValid() throws Exception {
         assertEquals(201, client.post("/registrations", body("Ana", PASSWORD)).statusCode());
         for (String path : new String[]{"/api/registrations", "/accounts/register", "/auth/accounts", "/api/auth/accounts"}) {
