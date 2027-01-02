@@ -23,6 +23,17 @@
       <span class="prototype-label">PRIMERA EDICIÓN <span>01</span></span>
     </section>
     <div class="workspace-grid">
+      <aside id="match-archive" class="archive-panel" aria-labelledby="archive-heading">
+        <p class="eyebrow">VUELVE A LA PARTIDA</p><h2 id="archive-heading">Partidas finalizadas</h2>
+        <form id="archive-search-form">
+          <label for="archive-name">Nombre de jugador</label><input id="archive-name" type="search" maxlength="50" placeholder="Cualquiera de los dos jugadores" autocomplete="off">
+          <label for="archive-date">Fecha de la partida</label><input id="archive-date" type="date"><small>Fecha de inicio · UTC</small>
+          <div class="archive-search-actions"><button id="archive-search-submit" class="secondary-button" type="submit">Buscar</button><button id="archive-clear" type="button">Limpiar</button></div>
+        </form>
+        <p id="archive-search-status" class="archive-status" role="status" aria-live="polite">Busca por nombre, fecha o ambos.</p>
+        <div id="archive-results" class="archive-results"></div>
+        <div id="archive-pagination" class="archive-pagination" hidden><button id="archive-page-prev" type="button" aria-label="Página anterior de partidas">←</button><span id="archive-page-label"></span><button id="archive-page-next" type="button" aria-label="Página siguiente de partidas">→</button></div>
+      </aside>
       <section class="board-panel" aria-label="Tablero de la partida">
         <div class="board-toolbar"><div><span class="tiny-label">EN EL TABLERO</span><h2 id="board-title">Posición inicial</h2></div><button class="icon-button" id="flip-board" type="button" aria-label="Girar tablero"><span aria-hidden="true">⇅</span> Girar tablero</button></div>
         <div id="game-notice" class="game-notice" role="status" aria-live="polite" aria-atomic="true" hidden>
@@ -36,7 +47,7 @@
       </section>
       <aside class="side-panel" aria-label="Controles de partida">
         <section class="account-card" aria-labelledby="account-card-title">
-          <div class="account-card-heading"><span class="account-avatar" aria-hidden="true">♞</span><div><p class="eyebrow">TU CUENTA</p><h2 id="account-card-title">Un paso más cerca.</h2></div></div>
+          <div class="account-card-heading"><span class="account-avatar" aria-hidden="true">♞</span><div><p class="eyebrow">TU CUENTA</p><div class="account-player-heading"><h2 id="account-card-title">Un paso más cerca.</h2><span id="account-card-elo" class="account-card-elo" aria-live="polite" hidden></span></div></div></div>
           <p id="account-card-description">Crea tu cuenta y comprueba tu acceso sin salir del tablero.</p>
           <div id="account-verified" class="account-verified" hidden><span aria-hidden="true">✓</span> Acceso verificado en esta página</div>
           <div class="account-card-actions"><button class="secondary-button" type="button" data-account-open="register">Crear cuenta <span aria-hidden="true">↗</span></button><button class="account-text-button" type="button" data-account-open="login">Iniciar sesión</button></div>
@@ -68,6 +79,16 @@
     <section id="about" class="about"><span class="about-symbol" aria-hidden="true">♘</span><div><h2>Un tablero para explorar.</h2><p>Mueve arrastrando una pieza o seleccionando origen y destino. Usa las flechas para revisar las posiciones anteriores de tu partida. Se comprueban turnos, capturas y seguridad del rey, incluidos enroque, captura al paso y promoción.</p></div><span class="memory-note">Tu partida, a mano<br><strong>Copia el enlace para volver a jugar.</strong></span></section>
   </main>
   <footer class="site-footer"><span>is2-chess <span>Un espacio para pensar.</span></span><span>HECHO PARA DISFRUTAR DEL TABLERO</span></footer>
+  <dialog id="archive-dialog" class="archive-dialog" aria-labelledby="archive-game-title">
+    <div class="archive-dialog-header"><div><p class="eyebrow">PARTIDA FINALIZADA</p><h2 id="archive-game-title"></h2></div><button id="archive-close" type="button" aria-label="Cerrar reproducción">×</button></div>
+    <p id="archive-game-result" class="archive-score"></p><p id="archive-game-status" class="archive-status" role="status" aria-live="polite"></p>
+    <div id="archive-replay" hidden>
+      <div class="board-shell"><div id="archive-board" class="chessboard" role="group" aria-label="Reproducción de la partida"></div></div>
+      <div class="archive-replay-controls"><button id="archive-first" type="button" aria-label="Ir al inicio">|←</button><button id="archive-prev" type="button" aria-label="Jugada anterior">←</button><span id="archive-step">0 / 0</span><button id="archive-next" type="button" aria-label="Jugada siguiente">→</button><button id="archive-last" type="button" aria-label="Ir al final">→|</button></div>
+      <label class="sr-only" for="archive-move">Ir al movimiento</label><select id="archive-move"></select>
+      <p class="fine-print">Solo lectura. Recorre todas las jugadas sin modificar la partida.</p>
+    </div>
+  </dialog>
   <dialog id="resign-dialog" class="resign-dialog" aria-labelledby="resign-title" aria-describedby="resign-description">
     <form method="dialog"><p class="eyebrow">TERMINAR PARTIDA</p><h2 id="resign-title">¿Quieres rendirte?</h2><p id="resign-description">Tu rival ganará la partida y se actualizará el elo de ambos jugadores.</p><div class="match-action-buttons"><button class="secondary-button" type="submit" value="cancel" autofocus>Seguir jugando</button><button class="secondary-button resign-button" type="submit" value="resign">Confirmar rendición</button></div></form>
   </dialog>

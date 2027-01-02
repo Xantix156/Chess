@@ -55,10 +55,11 @@ test('a session loads profiles, settles the result once and refreshes the displa
   let awards = 0;
   const view = { game, render() {}, setControls() {} };
   const messages = [];
+  const accountScores = [];
   const session = new MatchSession({
     async participants() { return { players: { white: { ...profiles.white, elo: awards ? 1050 : 1000 }, black: profiles.black } }; },
     async complete() { awards++; return { completion: { finished: true, rating: { points: 50 } } }; },
-  }, view, { show: message => messages.push(message) });
+  }, view, { show: message => messages.push(message) }, players => accountScores.push(players.white.elo));
   await session.open(match);
   assert.equal(view.participants.White.name, 'Ana');
   assert.equal(view.participants.White.elo, 1000);
@@ -69,6 +70,7 @@ test('a session loads profiles, settles the result once and refreshes the displa
   assert.equal(awards, 1);
   assert.equal(view.participants.White.elo, 1050);
   assert.equal(view.ratingPending, false);
+  assert.deepEqual(accountScores, [1000, 1050]);
   assert.equal(hasActiveMatch(view), false);
   assert.equal(messages.at(-1), 'Partida terminada. Elo actualizado.');
 });

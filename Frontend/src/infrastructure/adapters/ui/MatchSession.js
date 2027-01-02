@@ -1,7 +1,7 @@
 import { isGameFinished } from '../../../architecture/application/model/position.js';
 
 export class MatchSession {
-  constructor(matches, view, panel) { Object.assign(this, { matches, view, panel }); }
+  constructor(matches, view, panel, onPlayers = () => {}) { Object.assign(this, { matches, view, panel, onPlayers }); }
 
   async open(match) {
     this.matchId = match.id;
@@ -14,6 +14,7 @@ export class MatchSession {
     if (this.view.match?.id !== id) return false;
     if (result.error) { this.panel.show('No se pudieron cargar los jugadores. Pulsa Recargar para reintentarlo.', false, true); return false; }
     this.view.participants = { White: result.players.white, Black: result.players.black };
+    this.onPlayers(result.players);
     this.view.render();
     return true;
   }

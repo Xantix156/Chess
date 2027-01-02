@@ -10,7 +10,7 @@ export class MatchmakingController {
   constructor(matches, accounts, dialog, view) {
     Object.assign(this, { matches, accounts, dialog, view });
     this.panel = new MatchmakingPanel(view); this.sync = new MatchedGameSync(view); this.identityVersion = 0;
-    this.session = new MatchSession(matches, view, this.panel);
+    this.session = new MatchSession(matches, view, this.panel, players => this.updateAccount(players));
     view.matchActions = new MatchActions(matches, view);
     this.loop = new MatchSearchLoop(matches, {
       waiting: () => this.panel.show('Buscando un jugador disponible…', true),
@@ -55,6 +55,7 @@ export class MatchmakingController {
     this.profileTask = null;
     if (result.error) { this.pendingSearch = false; this.panel.show(result.error.message, false, true); return; }
     this.playerId = result.player.id;
+    this.dialog.showPlayer(result.player);
     if (this.match) { this.role(); this.view.render(); this.describeMatch(); }
     if (this.pendingSearch) { this.pendingSearch = false; await this.find(); }
   }
@@ -92,5 +93,10 @@ export class MatchmakingController {
     this.view.playingColor = this.match.players.whitePlayerId === this.playerId ? 'White'
       : this.match.players.blackPlayerId === this.playerId ? 'Black' : 'Spectator';
     this.view.flipped = this.view.playingColor === 'Black';
+  }
+
+  updateAccount(players) {
+    const player = [players.white, players.black].find(player => player.id === this.playerId);
+    if (player) this.dialog.showPlayer(player);
   }
 }

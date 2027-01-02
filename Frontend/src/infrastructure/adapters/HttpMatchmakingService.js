@@ -9,6 +9,7 @@ const messages = {
   DRAW_OFFER_PENDING: 'Ya hay una oferta de tablas pendiente.',
   NO_DRAW_OFFER: 'La oferta de tablas ya no está disponible.',
   OWN_DRAW_OFFER: 'Solo el rival puede responder a tu oferta de tablas.',
+  INVALID_FILTER: 'Revisa el nombre y la fecha de búsqueda.',
 };
 
 export class HttpMatchmakingService extends MatchmakingService {

@@ -16,15 +16,18 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 test('logging into a restored match updates the participant role and spectator message', async () => {
   const controller = Object.create(MatchmakingController.prototype);
   const messages = [];
+  const scores = [];
   Object.assign(controller, {
     identityVersion: 0, match, loop: { async cancel() {} },
-    accounts: { async profile() { return { player: { id: 'black' }, error: null }; } },
+    accounts: { async profile() { return { player: { id: 'black', elo: 1050 }, error: null }; } },
+    dialog: { showPlayer(player) { scores.push(player.elo); } },
     view: { playingColor: 'Spectator', render() {} }, panel: { show: message => messages.push(message) },
   });
   await controller.connected({ id: 'account-black' });
   assert.equal(controller.view.playingColor, 'Black');
   assert.equal(controller.view.flipped, true);
   assert.deepEqual(messages, ['Rival encontrado. Juegas con negras.']);
+  assert.deepEqual(scores, [1050]);
 });
 
 function fixture(useCases) {

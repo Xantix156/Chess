@@ -63,6 +63,7 @@ export class AccountDialog {
 
   verified(account) {
     this.account = account;
+    this.showPlayer(null);
     this.form.form.hidden = this.form.get('tabs').hidden = true;
     this.form.get('success').hidden = false;
     this.form.get('title').textContent = 'Tu acceso, comprobado.';
@@ -74,5 +75,11 @@ export class AccountDialog {
     document.querySelector('#account-trigger-label').textContent = account.username;
     this.form.get('return').focus();
     this.onLogin(account);
+  }
+
+  showPlayer(player) {
+    const elo = document.querySelector('#account-card-elo');
+    elo.hidden = !player;
+    elo.textContent = player ? `${player.elo} elo` : '';
   }
 }

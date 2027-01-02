@@ -7,9 +7,15 @@ import { AccountDialog } from './infrastructure/adapters/ui/AccountDialog.js';
 import { HttpMatchmakingService } from './infrastructure/adapters/HttpMatchmakingService.js';
 import { MatchmakingUseCases } from './architecture/application/usecases/MatchmakingUseCases.js';
 import { MatchmakingController } from './infrastructure/adapters/ui/MatchmakingController.js';
+import { MatchArchiveUseCases } from './architecture/application/usecases/MatchArchiveUseCases.js';
+import { HttpMatchArchiveService } from './infrastructure/adapters/HttpMatchArchiveService.js';
+import { MatchArchivePanel } from './infrastructure/adapters/ui/MatchArchivePanel.js';
+import { ArchivedGameDialog } from './infrastructure/adapters/ui/ArchivedGameDialog.js';
 
 const game = new GameView(new GameUseCases(new HttpGameService()));
 const accounts = new AccountUseCases(new HttpAccountService());
 const dialog = new AccountDialog(accounts);
 game.start(); dialog.start();
 new MatchmakingController(new MatchmakingUseCases(new HttpMatchmakingService()), accounts, dialog, game).start();
+const replay = new ArchivedGameDialog(game.useCases); replay.start();
+new MatchArchivePanel(new MatchArchiveUseCases(new HttpMatchArchiveService()), replay).start();

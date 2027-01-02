@@ -18,8 +18,8 @@ export class HttpAccountService extends AccountService {
 
   async profile(accountId) {
     const data = await this.send(`/${encodeURIComponent(accountId)}/player`, 'GET');
-    if (typeof data?.id !== 'string' || typeof data.name !== 'string') throw this.error('INVALID_RESPONSE');
-    return { id: data.id, name: data.name };
+    if (typeof data?.id !== 'string' || typeof data.name !== 'string' || !Number.isInteger(data.elo) || data.elo < 0) throw this.error('INVALID_RESPONSE');
+    return { id: data.id, name: data.name, elo: data.elo };
   }
 
   async request(path, credentials) {

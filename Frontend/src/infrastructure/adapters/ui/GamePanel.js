@@ -86,12 +86,13 @@ export class GamePanel {
     const locked = this.view.busy || this.view.choosingPromotion;
     if (locked) this.view.board.cancelDrag();
     document.querySelectorAll('#workspace button').forEach(button => this.setButton(button, locked));
-    document.querySelectorAll('#workspace input, #workspace textarea').forEach(input => { input.disabled = locked; });
+    document.querySelectorAll('#workspace input, #workspace textarea').forEach(input => { if (!input.closest('#match-archive')) input.disabled = locked; });
     element('#workspace').setAttribute('aria-busy', String(this.view.busy));
     this.view.matchActions?.render();
   }
 
   setButton(button, locked) {
+    if (button.closest('#match-archive')) return;
     if (button.closest('#promotion-dialog') || button.closest('.account-card')) return;
     if (button.hasAttribute('data-matchmaking')) {
       button.disabled = locked || button.dataset.locked === 'true' || (button.id === 'find-match' && hasActiveMatch(this.view)); return;

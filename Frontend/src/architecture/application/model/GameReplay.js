@@ -29,6 +29,12 @@ export class GameReplay {
     return true;
   }
 
+  seek(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.positions.length) return false;
+    this.index = index;
+    return true;
+  }
+
   read(history, game) {
     if (history.id !== game.id || !Array.isArray(history.events)) return this.invalid();
     const positions = [positionFromFen(history.initialFen), ...history.events.map(event => positionFromFen(event.fen))];

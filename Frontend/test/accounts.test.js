@@ -55,6 +55,17 @@ test('login uses its own endpoint and only exposes the identity', async () => {
   assert.deepEqual((await cases.login({ username: 'Ana', password: 'password' })).account, { id: 'id', username: 'Ana' });
 });
 
+test('the account profile provides the stored elo, including zero, without changing the login response', async () => {
+  for (const elo of [0, 1050]) {
+    const service = new HttpAccountService('/api/accounts', async (url, options) => {
+      assert.equal(url, '/api/accounts/account-1/player');
+      assert.equal(options.method, 'GET');
+      return new Response(JSON.stringify({ id: 'player-1', name: 'Ana', elo, createdAt: '2027-01-02T00:00:00Z' }));
+    });
+    assert.deepEqual(await service.profile('account-1'), { id: 'player-1', name: 'Ana', elo });
+  }
+});
+
 test('duplicate usernames, incorrect credentials and throttling have readable errors', async () => {
   for (const [status, code, pattern] of [[409, 'USERNAME_ALREADY_EXISTS', /ya está registrado/],
     [401, 'INVALID_CREDENTIALS', /no son correctos/], [429, 'TOO_MANY_REQUESTS', /Espera un minuto/]]) {

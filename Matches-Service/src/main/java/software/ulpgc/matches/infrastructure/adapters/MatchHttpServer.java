@@ -16,9 +16,14 @@ public final class MatchHttpServer implements AutoCloseable {
     }
 
     public MatchHttpServer(CreateMatchUseCase create, GetMatchUseCase get, MatchmakingHttpRoutes matchmaking) {
+        this(create, get, matchmaking, null);
+    }
+
+    public MatchHttpServer(CreateMatchUseCase create, GetMatchUseCase get, MatchmakingHttpRoutes matchmaking, MatchArchiveHttpRoutes archive) {
         var json = new MatchJson(new GsonBuilder().setStrictness(Strictness.STRICT).create());
         var controller = new MatchHttpController(create, get, json);
         application = Javalin.create(config -> {
+            if (archive != null) archive.configure(config);
             configure(config, controller);
             if (matchmaking != null) matchmaking.configure(config);
         });
