@@ -1,22 +1,19 @@
 package software.ulpgc.players.infrastructure.adapters;
 
 import io.javalin.http.Context;
-import software.ulpgc.players.architecture.application.Operation;
 import software.ulpgc.players.architecture.application.model.PlayerError;
-import software.ulpgc.players.architecture.application.model.PlayerResult;
-import software.ulpgc.players.architecture.application.usecases.UpdatePlayerUseCase;
+import software.ulpgc.players.architecture.application.usecases.*;
 
 final class PlayerHttpController {
-    private final Operation<String, PlayerResult> create;
-    private final Operation<String, PlayerResult> get;
-    private final Operation<String, PlayerResult> findByName;
-    private final Operation<UpdatePlayerUseCase.Input, PlayerResult> update;
+    private final CreatePlayerUseCase create;
+    private final GetPlayerUseCase get;
+    private final FindPlayerByNameUseCase findByName;
+    private final UpdatePlayerUseCase update;
     private final PlayerHttpRequest request;
     private final PlayerHttpResponse response;
 
-    PlayerHttpController(Operation<String, PlayerResult> create, Operation<String, PlayerResult> get,
-                         Operation<UpdatePlayerUseCase.Input, PlayerResult> update,
-                         Operation<String, PlayerResult> findByName, PlayerJson json) {
+    PlayerHttpController(CreatePlayerUseCase create, GetPlayerUseCase get, UpdatePlayerUseCase update,
+                         FindPlayerByNameUseCase findByName, PlayerJson json) {
         this.create = create;
         this.get = get;
         this.update = update;

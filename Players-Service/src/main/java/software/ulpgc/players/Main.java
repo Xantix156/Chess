@@ -2,33 +2,27 @@ package software.ulpgc.players;
 
 import software.ulpgc.players.architecture.application.ports.PlayerRepository;
 import software.ulpgc.players.architecture.application.usecases.*;
-import software.ulpgc.players.infrastructure.adapters.PlayerHttpServer;
-import software.ulpgc.players.infrastructure.adapters.UuidPlayerIdGenerator;
-import software.ulpgc.players.infrastructure.adapters.persistence.SqlitePlayerRepository;
-import java.nio.file.Path;
+import software.ulpgc.players.infrastructure.adapters.*;
+import software.ulpgc.players.infrastructure.adapters.persistence.*;
 
 public class Main {
     public static void main(String[] args) {
-        start(server(SqlitePlayerRepository.open(databasePath())));
-    }
-
-    private static Path databasePath() {
-        String configured = System.getenv("PLAYERS_DB_PATH");
-        if (configured != null && !configured.isBlank()) return Path.of(configured);
-        Path root = Path.of("").toAbsolutePath();
-        if (root.getFileName().toString().equals("Players-Service")) root = root.getParent();
-        return root.resolve("db/sqlite/players.db");
-    }
-
-    private static PlayerHttpServer server(PlayerRepository repository) {
-        return new PlayerHttpServer(new CreatePlayerUseCase(repository, new UuidPlayerIdGenerator()),
-                new GetPlayerUseCase(repository), new UpdatePlayerUseCase(repository), new FindPlayerByNameUseCase(repository));
-    }
-
-    private static void start(PlayerHttpServer server) {
-        String host = System.getenv().getOrDefault("PLAYERS_SERVICE_HOST", "127.0.0.1");
-        int port = Integer.parseInt(System.getenv().getOrDefault("PLAYERS_SERVICE_PORT", "7071"));
-        server.start(host, port);
+        var configuration = PlayersConfiguration.load();
+        var database = PlayersDatabase.open(configuration.database(), configuration.legacyAccounts());
+        var server = server(new SqlitePlayerRepository(database), accounts(database, configuration));
+        server.start(configuration.host(), configuration.port());
         Runtime.getRuntime().addShutdownHook(new Thread(server::close));
+    }
+
+    private static AccountHttpRoutes accounts(SqliteDatabase database, PlayersConfiguration configuration) {
+        var login = new LoginUseCase(new SqliteAccountRepository(database), new Argon2PasswordVerifier());
+        var register = new RegisterPlayerUseCase(new SqliteRegistrationRepository(database), new Argon2PasswordHasher(),
+                new UuidAccountIdGenerator(), new UuidPlayerIdGenerator());
+        return new AccountHttpRoutes(login, register, configuration.origins());
+    }
+
+    private static PlayerHttpServer server(PlayerRepository repository, AccountHttpRoutes accounts) {
+        return new PlayerHttpServer(new CreatePlayerUseCase(repository, new UuidPlayerIdGenerator()),
+                new GetPlayerUseCase(repository), new UpdatePlayerUseCase(repository), new FindPlayerByNameUseCase(repository), accounts);
     }
 }

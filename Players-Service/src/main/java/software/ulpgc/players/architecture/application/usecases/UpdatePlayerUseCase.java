@@ -1,11 +1,10 @@
 package software.ulpgc.players.architecture.application.usecases;
 
-import software.ulpgc.players.architecture.application.Operation;
 import software.ulpgc.players.architecture.application.domain.DuplicatePlayerNameException;
 import software.ulpgc.players.architecture.application.model.*;
 import software.ulpgc.players.architecture.application.ports.PlayerRepository;
 
-public class UpdatePlayerUseCase implements Operation<UpdatePlayerUseCase.Input, PlayerResult> {
+public class UpdatePlayerUseCase {
     public record Input(String id, String name) {}
     private final PlayerRepository repository;
 
@@ -13,7 +12,6 @@ public class UpdatePlayerUseCase implements Operation<UpdatePlayerUseCase.Input,
         this.repository = repository;
     }
 
-    @Override
     public PlayerResult execute(Input input) {
         if (input == null || input.id() == null || input.id().isBlank()) {
             return PlayerResult.failure(PlayerError.PLAYER_NOT_FOUND);

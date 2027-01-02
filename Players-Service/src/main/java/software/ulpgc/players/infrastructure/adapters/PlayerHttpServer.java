@@ -4,19 +4,24 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.Strictness;
 import io.javalin.Javalin;
 import io.javalin.config.JavalinConfig;
-import software.ulpgc.players.architecture.application.Operation;
-import software.ulpgc.players.architecture.application.model.PlayerResult;
-import software.ulpgc.players.architecture.application.usecases.UpdatePlayerUseCase;
+import software.ulpgc.players.architecture.application.usecases.*;
 
 public class PlayerHttpServer implements AutoCloseable {
     private final Javalin application;
 
-    public PlayerHttpServer(Operation<String, PlayerResult> create, Operation<String, PlayerResult> get,
-                            Operation<UpdatePlayerUseCase.Input, PlayerResult> update,
-                            Operation<String, PlayerResult> findByName) {
+    public PlayerHttpServer(CreatePlayerUseCase create, GetPlayerUseCase get,
+                            UpdatePlayerUseCase update, FindPlayerByNameUseCase findByName) {
+        this(create, get, update, findByName, null);
+    }
+
+    public PlayerHttpServer(CreatePlayerUseCase create, GetPlayerUseCase get,
+                            UpdatePlayerUseCase update, FindPlayerByNameUseCase findByName, AccountHttpRoutes accounts) {
         var gson = new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create();
         var controller = new PlayerHttpController(create, get, update, findByName, new PlayerJson(gson));
-        application = Javalin.create(config -> configure(config, controller));
+        application = Javalin.create(config -> {
+            configure(config, controller);
+            if (accounts != null) accounts.configure(config);
+        });
     }
 
     private static void configure(JavalinConfig config, PlayerHttpController controller) {

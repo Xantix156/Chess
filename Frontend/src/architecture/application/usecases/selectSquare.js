@@ -7,7 +7,7 @@ export function selectSquare(game, selected, square) {
   if (selected === square) return { selected: null, message: 'Selecciona una pieza del turno actual.' };
   const piece = game.position.board[square];
   if (piece?.startsWith(game.position.state.turn)) {
-    return { selected: square, message: `Origen ${square}. Selecciona ahora la casilla de destino.` };
+    return { selected: square, message: '' };
   }
   if (selected) return { selected, move: { from: selected, to: square } };
   return { selected: null, message: 'Selecciona una pieza del turno actual.' };

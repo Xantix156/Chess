@@ -79,13 +79,13 @@ export class GamePanel {
   setControls() {
     const locked = this.view.busy || this.view.choosingPromotion;
     if (locked) this.view.board.cancelDrag();
-    document.querySelectorAll('button').forEach(button => this.setButton(button, locked));
-    document.querySelectorAll('input, textarea').forEach(input => { input.disabled = locked; });
+    document.querySelectorAll('#workspace button').forEach(button => this.setButton(button, locked));
+    document.querySelectorAll('#workspace input, #workspace textarea').forEach(input => { input.disabled = locked; });
     element('#workspace').setAttribute('aria-busy', String(this.view.busy));
   }
 
   setButton(button, locked) {
-    if (button.closest('#promotion-dialog')) return;
+    if (button.closest('#promotion-dialog') || button.closest('.account-card')) return;
     if (button.hasAttribute('data-history-step')) {
       button.disabled = locked || !this.view.replay.canStep(Number(button.dataset.historyStep));
     } else {

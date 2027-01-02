@@ -37,7 +37,7 @@ export class GameInteraction {
       }
     }
     await this.view.run(() => this.view.useCases.move(this.view.game.id, from, to, promotion),
-      `Movimiento ${from} → ${to} guardado.`);
+      `Movimiento ${from} → ${to}.`);
   }
 
   promotes(piece, to) {

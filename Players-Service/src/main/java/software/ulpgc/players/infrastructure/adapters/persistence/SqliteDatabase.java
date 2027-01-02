@@ -24,6 +24,13 @@ public final class SqliteDatabase {
         }
     }
 
+    public static SqliteDatabase open(Path path) {
+        var database = new SqliteDatabase(path);
+        new SqlitePlayerSchema().initialize(database);
+        new SqliteAccountSchema().initialize(database);
+        return database;
+    }
+
     <T> T execute(SqlOperation<T> operation) {
         try (Connection connection = open()) {
             return operation.execute(connection);
@@ -49,6 +56,7 @@ public final class SqliteDatabase {
     private Connection open() throws SQLException {
         var config = new SQLiteConfig();
         config.setBusyTimeout(5000);
+        config.enforceForeignKeys(true);
         config.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
         return DriverManager.getConnection("jdbc:sqlite:" + path, config.toProperties());
     }

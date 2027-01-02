@@ -1,12 +1,11 @@
 package software.ulpgc.players.architecture.application.usecases;
 
-import software.ulpgc.players.architecture.application.Operation;
 import software.ulpgc.players.architecture.application.domain.DuplicatePlayerNameException;
 import software.ulpgc.players.architecture.application.model.*;
 import software.ulpgc.players.architecture.application.ports.PlayerIdGenerator;
 import software.ulpgc.players.architecture.application.ports.PlayerRepository;
 
-public class CreatePlayerUseCase implements Operation<String, PlayerResult> {
+public class CreatePlayerUseCase {
     private final PlayerRepository repository;
     private final PlayerIdGenerator identifiers;
 
@@ -15,7 +14,6 @@ public class CreatePlayerUseCase implements Operation<String, PlayerResult> {
         this.identifiers = identifiers;
     }
 
-    @Override
     public PlayerResult execute(String value) {
         PlayerName name;
         try {

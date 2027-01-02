@@ -1,9 +1,9 @@
 # Players Service
 
-Modulo de perfiles de jugadores: modelo, puertos, casos de
+Modulo de perfiles y cuentas de jugadores: modelo, puertos, casos de
 uso y adaptadores HTTP y SQLite. Permite la creacion, consulta y cambio de nombre
 del perfil, conservando su ID y fecha de creacion. Se compila como modulo del
-proyecto Maven Chess con JDK 25.
+proyecto Maven Chess con JDK 25. Integra registro y login en este mismo servicio.
 
 El `Main` independiente usa SQLite en `db/sqlite/players.db` y escucha por
 defecto en el puerto 7071. Game Service sirve el tablero en el puerto 7070.
@@ -14,7 +14,6 @@ defecto en el puerto 7071. Game Service sirve el tablero en el puerto 7070.
 src/main/java/software/ulpgc/players/
   Main.java
   architecture/application/
-    Operation.java
     domain/
       DuplicatePlayerNameException.java
     model/
@@ -56,18 +55,26 @@ Al crear un perfil se asigna siempre elo 1000. El constructor de `Player` y
 No se ha incorporado todavia el calculo de puntuaciones a partir de resultados
 de partidas ni un endpoint publico para cambiar el elo.
 
-Los casos de uso implementan `Operation<I, O>`, usan puertos inyectados y
-devuelven `PlayerResult` con un perfil o `PlayerError`. No conocen HTTP, Gson
+Los controladores reciben directamente los casos de uso por constructor.
+Estos usan puertos inyectados; los de perfiles devuelven `PlayerResult` con
+un perfil o `PlayerError`. No conocen HTTP, Gson
 ni SQLite. `PlayerRepository` define guardado, consulta por ID o nombre y
 actualizacion; `PlayerIdGenerator` permite sustituir UUID en las pruebas.
 
 Javalin, Gson, las rutas, los DTO y los codigos HTTP pertenecen a infraestructura.
-`PlayerHttpServer` recibe las operaciones por constructor, de modo que puede
+`PlayerHttpServer` recibe los casos de uso por constructor, de modo que puede
 verificarse con SQLite o con un doble. Los dobles de
 repositorio estan exclusivamente en `src/test` y no se incluyen en el JAR.
 
-Registro, autenticacion y comunicacion con otros servicios quedan pendientes.
-Este modulo no gestiona credenciales, correos ni sesiones.
+`RegisterPlayerUseCase` valida `Username` y `NewPassword`, genera los IDs,
+solicita el hash al puerto `PasswordHasher` y llama una unica vez a
+`RegistrationRepository.register(account, player)`. Este puerto garantiza
+que cuenta y perfil se creen juntos. `LoginUseCase` utiliza los puertos
+`AccountRepository` y `PasswordVerifier`.
+
+Las implementaciones SQLite y Password4j estan en infraestructura. Las clases
+de registro no utilizan HTTP entre servicios ni una segunda base de datos.
+El servicio no gestiona correos, sesiones ni tokens.
 
 ## Ejecucion y configuracion
 
@@ -86,6 +93,8 @@ Detenerlo con Stop o Ctrl+C libera su puerto.
 | `PLAYERS_SERVICE_HOST` | `127.0.0.1` | Direccion de escucha. |
 | `PLAYERS_SERVICE_PORT` | `7071` | Puerto de la API. |
 | `PLAYERS_DB_PATH` | `db/sqlite/players.db` | Archivo SQLite; admite una ruta absoluta o relativa. |
+| `PLAYERS_LEGACY_AUTHENTICATION_DB_PATH` | `authentication.db` junto a la base unificada | Origen de la migracion si existe. |
+| `PLAYERS_CORS_ORIGINS` | Origenes HTTP de `127.0.0.1` y `localhost`, puertos 7070 y 5173 | Origenes del frontend, separados por comas. |
 
 La ruta predeterminada funciona ejecutando desde la raiz o desde Players-Service.
 Una ruta relativa configurada explicitamente se interpreta desde el directorio
@@ -165,6 +174,55 @@ o invalido produce 400; un nombre ya ocupado al crear o renombrar produce 409.
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | El cuerpo no indica `application/json`. |
 | 500 | `INTERNAL_ERROR` | Fallo del repositorio o de ejecucion. |
 
+## Registro, login y base unificada
+
+Las tablas `players` y `accounts` comparten `players.db`. El esquema de cuentas
+esta en `src/main/resources/sql/accounts.sql` e incluye `id`, `username`,
+`password_hash` y `player_id`. Este ultimo es unico, obligatorio y referencia
+`players(id)`. Las conexiones del servicio activan las claves foraneas.
+
+`SqliteRegistrationRepository` inserta ambas filas en una transaccion. Si falla
+la insercion de la cuenta, deshace tambien el perfil. El elo inicial es 1000.
+Renombrar el perfil conserva el enlace por ID y no cambia el nombre de login.
+
+| Metodo | Ruta | Resultado |
+| --- | --- | --- |
+| POST | `/api/accounts/register` | 201: cuenta y perfil creados. |
+| POST | `/api/accounts/login` | 200: credenciales correctas. |
+
+Ambas rutas admiten el alias sin `/api`. Se mantienen en el mismo puerto los
+alias `/auth/login`, `/auth/accounts` y `/registrations`, con y sin `/api`.
+Ya no existen servidores separados de autenticacion y registro.
+
+Los dos cuerpos tienen la forma `{"username":"Ana","password":"Una frase de prueba"}`.
+El registro exige 12 a 128 caracteres Unicode y rechaza contrasenas en blanco.
+El login admite contrasenas antiguas mas cortas. El hash Argon2id y su
+verificacion utilizan Password4j; las contrasenas no se recortan.
+Las respuestas correctas contienen solo `id` y `username`, sin hash ni elo.
+
+El registro devuelve 400 por datos invalidos, 409 por un nombre ocupado y 429
+al superar el limite. El login devuelve 400 por datos invalidos y 401 por
+credenciales incorrectas. Ambos admiten 10 intentos por IP y minuto; los alias
+comparten contador, con contadores separados para registro y login.
+Los cuerpos se limitan a 8192 bytes y requieren `application/json`.
+
+Al arrancar, `PlayersDatabase` puede importar la antigua `authentication.db`.
+Antes de cambiar la base, `DatabaseBackup` crea instantaneas consistentes con
+`VACUUM INTO` y sufijo `.before-merge`; no sobrescribe copias anteriores.
+`LegacyAccountsMigration` lee la base antigua en modo de solo lectura y copia
+los IDs, nombres y hashes sin generar contrasenas ni volver a calcular hashes.
+`LegacyAccountImporter` vincula cada cuenta a su perfil por nombre durante
+esta migracion; los enlaces posteriores se mantienen por `player_id`.
+Los perfiles existentes conservan ID, fecha y elo. Si falta uno, se crea con
+1000. Un conflicto de cuentas deshace la importacion y no sobrescribe registros.
+Repetir la importacion conserva los mismos perfiles y cuentas.
+
+La base antigua puede archivarse tras verificar la migracion; solo `players.db`
+se utiliza para las nuevas operaciones. El frontend se conecta directamente
+al puerto 7071 y Game Service conserva la gestion de partidas en 7070.
+Para cambiar la direccion publica de cuentas, usar el meta `players-service-url`
+de `Frontend/index.html` y ajustar `PLAYERS_CORS_ORIGINS` en Players Service.
+
 ## Verificacion
 
 Desde la raiz del proyecto:
@@ -183,7 +241,9 @@ con puertos inyectados, errores de aplicacion, aislamiento de perfiles, ambas
 variantes de rutas y respuestas HTTP 400, 404, 409, 415 y 500. Las pruebas SQLite
 usan bases temporales y comprueban reinicios, nombres con caracteres especiales,
 altas concurrentes, actualizaciones de elo concurrentes y restricciones SQL.
-No modifican la base de datos del proyecto.
+No modifican la base de datos del proyecto. Tambien verifican login, hashes,
+registro atomico, rollback, importacion de cuentas antiguas, conservacion del
+elo, vinculacion por identificador, concurrencia de registros y CORS.
 
 Con Players Service en marcha, crear y consultar desde PowerShell:
 

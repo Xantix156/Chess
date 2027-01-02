@@ -114,10 +114,11 @@ class PlayerHttpServerTest {
     }
 
     @Test
-    void unexpectedFailuresBecomeJsonErrorsWithoutExposingExceptionDetails() throws Exception {
-        try (var broken = new PlayerHttpServer(name -> { throw new IllegalStateException("private storage path"); },
-                id -> { throw new IllegalStateException(); }, input -> { throw new IllegalStateException(); },
-                name -> { throw new IllegalStateException(); }).start("127.0.0.1", 0)) {
+    void identifierFailuresBecomeJsonErrorsWithoutExposingExceptionDetails() throws Exception {
+        var repository = new PlayerRepositoryStub();
+        var create = new CreatePlayerUseCase(repository, () -> { throw new IllegalStateException("private storage path"); });
+        try (var broken = new PlayerHttpServer(create, new GetPlayerUseCase(repository), new UpdatePlayerUseCase(repository),
+                new FindPlayerByNameUseCase(repository)).start("127.0.0.1", 0)) {
             var response = send("http://127.0.0.1:" + broken.port(), "POST", "/players", "{\"name\":\"Ana\"}", "application/json");
             assertError(response, 500, "INTERNAL_ERROR");
             assertFalse(response.body().contains("private storage path"));

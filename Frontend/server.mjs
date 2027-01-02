@@ -29,6 +29,9 @@ export function createFrontendServer({ backendUrl = 'http://127.0.0.1:7070' } = 
             signal: AbortSignal.timeout(6000), redirect: 'manual',
           });
           const headers = { 'Content-Type': upstream.headers.get('content-type') || 'application/json' };
+          for (const header of ['cache-control', 'retry-after']) {
+            if (upstream.headers.has(header)) headers[header] = upstream.headers.get(header);
+          }
           if (upstream.headers.has('location')) headers.Location = '/api' + upstream.headers.get('location');
           response.writeHead(upstream.status, headers).end(Buffer.from(await upstream.arrayBuffer()));
         } catch {

@@ -2,8 +2,9 @@
 
 Proyecto de salas de ajedrez organizado por servicios Maven. El proyecto raiz
 agrega los modulos y centraliza la version de Java y de las dependencias.
-Actualmente contiene los modulos `Game-Service`, `Players-Service` y
-`Authentication-Service`.
+Actualmente contiene los modulos `Game-Service` y `Players-Service`.
+El codigo de los servicios retirados se conserva en `legacy-services`, fuera
+del reactor Maven y de la ejecucion habitual.
 El frontend mantiene su codigo independiente en `Frontend`, con HTML, CSS y
 modulos JavaScript, sin frameworks ni dependencias npm. Al ejecutar el `Main` de Game Service,
 Javalin sirve la interfaz y la API en el mismo puerto.
@@ -11,8 +12,8 @@ Javalin sirve la interfaz y la API en el mismo puerto.
 ## Players Service
 
 `Players-Service` contiene el modelo, los puertos, los casos de uso y los
-adaptadores HTTP y SQLite para crear, consultar y cambiar el nombre visible de los
-perfiles de jugador. No depende del modulo Game Service.
+adaptadores HTTP y SQLite para registrar usuarios, iniciar sesion y crear,
+consultar o cambiar el nombre visible de los perfiles. No depende de Game Service.
 
 Ejecutar `software.ulpgc.players.Main` desde IntelliJ o, desde la raiz,
 `mvn -pl Players-Service compile exec:exec`. Escucha por defecto en el puerto
@@ -20,32 +21,31 @@ Ejecutar `software.ulpgc.players.Main` desde IntelliJ o, desde la raiz,
 
 El perfil contiene `id`, `name`, `createdAt` y `elo`. El elo inicial es 1000 y
 no admite valores negativos. Los nombres son unicos; `GET /players?name=Ana`
-consulta un perfil por su nombre. El servicio no gestiona cuentas,
-credenciales ni sesiones. La integracion con registro, autenticacion, salas y
-el frontend se implementara al abordar esos servicios.
+consulta un perfil por su nombre. El registro y el login estan integrados en
+este servicio; las sesiones y los tokens siguen pendientes.
 
 El [README de Players Service](Players-Service/README.md) documenta la
 arquitectura, el esquema SQL, la configuracion, los endpoints y las pruebas reproducibles.
 
-## Authentication Service
+## Registro y login
 
-`Authentication-Service` contiene el modelo, los puertos y el caso de uso de
-inicio de sesion, junto con adaptadores para consultar cuentas en SQLite y
-verificar hashes Argon2id mediante Password4j. Su nucleo solo depende de Java
-estandar y no depende de los otros servicios.
+Players Service recibe `POST /api/accounts/register` y `POST /api/accounts/login`
+en el puerto 7071. Ambos aceptan JSON con `username` y `password` y devuelven
+solo `id` y `username`. El registro devuelve 201 y crea cuenta y perfil con elo
+1000 dentro de una misma transaccion; el login devuelve 200 o 401. Las
+contrasenas nuevas tienen entre 12 y 128 caracteres Unicode.
 
-Ejecutar `software.ulpgc.authentication.Main` o
-`mvn -pl Authentication-Service compile exec:exec` arranca el servidor en
-`127.0.0.1:7072` y crea `db/sqlite/authentication.db` si falta. El login se
-consulta con `POST /auth/login` o `POST /api/auth/login` y un JSON con `username`
-y `password`. La base se crea vacia; el registro de cuentas y las sesiones
-se abordaran despues.
+Una unica base activa, `db/sqlite/players.db`, contiene `accounts` y `players`,
+relacionadas mediante `accounts.player_id`. Password4j conserva el hashing y la
+verificacion Argon2id, dentro de infraestructura. El nucleo solo utiliza Java.
 
-Esta etapa se comprueba con `mvn -pl Authentication-Service verify`. Las pruebas
-usan bases temporales; no modifican `players.db`.
-
-El [README de Authentication Service](Authentication-Service/README.md)
-documenta las clases, el esquema de cuentas y los pasos pendientes.
+Al arrancar, si existe la antigua `authentication.db` junto a `players.db`,
+`PlayersDatabase` crea copias SQLite consistentes con sufijo `.before-merge`
+y migra las cuentas conservando ID y hash. Los perfiles existentes con el mismo
+nombre conservan ID, fecha y elo. Las cuentas sin perfil reciben uno nuevo.
+La importacion es transaccional y repetible; un conflicto detiene la migracion
+sin sobrescribir las cuentas. El archivo antiguo no se utiliza para registrar
+ni autenticar y puede archivarse tras verificar la migracion.
 
 ## Estructura de Game Service
 
@@ -330,6 +330,35 @@ y el contrato HTTP son los mismos con ambos adaptadores.
 
 ## Frontend
 
+La cabecera incluye el boton `Acceder` y el panel lateral permite `Crear cuenta`.
+Ambos abren un formulario con pestanas de registro e inicio de sesion, integrado
+en el estilo oscuro del tablero y adaptable a movil. El registro comprueba la
+confirmacion de contrasena y, al completarse, permite probar el login con el
+nombre ya rellenado. Se muestran mensajes para nombres repetidos, credenciales
+incorrectas, limite de intentos y servicios no disponibles.
+
+Para probar cuentas desde la interfaz, recargar Maven y ejecutar o reiniciar
+los `Main` de Players Service (7071) y Game Service (7070).
+Abrir `http://127.0.0.1:7070/`; no hace falta Node.
+
+`AccountUseCases` depende del puerto frontend `AccountService`, implementado por
+`HttpAccountService`. Los formularios se organizan en `AccountDialog` y
+`AccountForm`. El navegador llama directamente a Players Service en el mismo
+host de la pagina y puerto 7071, usando `/api/accounts/register` y
+`/api/accounts/login`. Game Service sirve el tablero y gestiona las partidas.
+No contiene ningun proxy de cuentas ni dependencias de registro o login.
+
+Players configura CORS para los origenes locales de Game Service y del servidor
+Node opcional. Para otro despliegue, configurar `PLAYERS_CORS_ORIGINS` y el
+contenido del meta `players-service-url` de `Frontend/index.html` con la URL
+publica completa de la API de cuentas, por ejemplo `https://players.example/api/accounts`.
+
+El acceso mostrado es una comprobacion de credenciales para esta pagina;
+todavia no existe una sesion ni un token que se conserve al recargar. La
+contrasena se borra al cerrar el formulario o completar con exito la operacion y no se
+guarda en almacenamiento del navegador. Se puede seguir usando el tablero
+sin comprobar una cuenta.
+
 La ejecucion habitual usa un unico proceso Java: ejecutar `Main` y abrir
 `http://127.0.0.1:7070/`. La interfaz utiliza `/api/games` en ese mismo origen.
 Las rutas originales `/games` continuan disponibles para otros clientes.
@@ -510,14 +539,13 @@ limitada: el caso de uso captura las excepciones de lectura, pero todavia no
 se comprueba exhaustivamente la estructura del FEN ni la legalidad de una
 posicion. `Board.move` es una transformacion de datos; el endpoint de movimientos
 la utiliza a traves de `MoveRules`, que valida la jugada y actualiza `State`.
-Todavia no hay salas ni cuentas registradas. El historial de partidas
+Todavia no hay salas. El historial de partidas
 persistente se consulta por HTTP y puede recorrerse visualmente con las
 flechas de movimientos, sin cambiar la partida guardada.
 
-Players Service guarda perfiles en SQLite, con nombres unicos y elo no negativo,
-y permite buscarlos por ID o nombre desde su propia API.
-Matches, autenticacion y registro se incorporaran cuando se implementen sus
-responsabilidades y contratos de comunicacion.
+Players Service guarda cuentas y perfiles en SQLite, registra usuarios y
+comprueba el login. Mantiene nombres unicos, elo no negativo y consultas por
+ID o nombre. Matches Service y las sesiones quedan pendientes.
 
 ## Contrato HTTP
 

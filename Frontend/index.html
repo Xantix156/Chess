@@ -4,15 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080D1C">
-  <title>Chess · Tu espacio de ajedrez</title>
+  <meta name="players-service-url" content="">
+  <title>is2-chess · Tu espacio de ajedrez</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/src/main.js"></script>
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="/" aria-label="Chess, inicio"><span class="brand-mark" aria-hidden="true">♞</span><span>chess<span class="brand-dot">.</span></span></a>
+    <a class="brand" href="/" aria-label="is2-chess, inicio"><span class="brand-mark" aria-hidden="true">♞</span><span>is2-chess</span></a>
     <nav aria-label="Principal"><a class="active" href="#workspace">Tablero</a><a href="#about">Cómo funciona <span aria-hidden="true">↗</span></a></nav>
     <span class="edition">EL ARTE DE PENSAR UN PASO MÁS</span>
+    <button class="account-trigger" type="button" data-account-open="login"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg><span id="account-trigger-label">Acceder</span></button>
   </header>
   <main id="workspace">
     <section class="intro" aria-labelledby="page-title">
@@ -32,6 +34,12 @@
         <div class="board-footer"><span id="selection-text">Arrastra una pieza o selecciona origen y destino.</span><span id="session-badge" class="session-badge">VISTA PREVIA</span></div>
       </section>
       <aside class="side-panel" aria-label="Controles de partida">
+        <section class="account-card" aria-labelledby="account-card-title">
+          <div class="account-card-heading"><span class="account-avatar" aria-hidden="true">♞</span><div><p class="eyebrow">TU CUENTA</p><h2 id="account-card-title">Un paso más cerca.</h2></div></div>
+          <p id="account-card-description">Crea tu cuenta y comprueba tu acceso sin salir del tablero.</p>
+          <div id="account-verified" class="account-verified" hidden><span aria-hidden="true">✓</span> Acceso verificado en esta página</div>
+          <div class="account-card-actions"><button class="secondary-button" type="button" data-account-open="register">Crear cuenta <span aria-hidden="true">↗</span></button><button class="account-text-button" type="button" data-account-open="login">Iniciar sesión</button></div>
+        </section>
         <section class="session-card">
           <p class="eyebrow">EMPIEZA AQUÍ</p><h2>Tu siguiente partida.</h2><p>Empieza desde la posición inicial y revisa tus jugadas cuando quieras.</p>
           <button id="create-game" class="primary-button" type="button"><span aria-hidden="true">＋</span> Crear partida</button>
@@ -52,7 +60,7 @@
     </div>
     <section id="about" class="about"><span class="about-symbol" aria-hidden="true">♘</span><div><h2>Un tablero para explorar.</h2><p>Mueve arrastrando una pieza o seleccionando origen y destino. Usa las flechas para revisar las posiciones anteriores de tu partida. Se comprueban turnos, capturas y seguridad del rey, incluidos enroque, captura al paso y promoción.</p></div><span class="memory-note">Tu partida, a mano<br><strong>Copia el enlace para volver a jugar.</strong></span></section>
   </main>
-  <footer class="site-footer"><span>chess. <span>Un espacio para pensar.</span></span><span>HECHO PARA DISFRUTAR DEL TABLERO</span></footer>
+  <footer class="site-footer"><span>is2-chess <span>Un espacio para pensar.</span></span><span>HECHO PARA DISFRUTAR DEL TABLERO</span></footer>
   <dialog id="promotion-dialog" class="promotion-dialog" aria-labelledby="promotion-title" aria-describedby="promotion-help">
     <form method="dialog">
       <h2 id="promotion-title" class="sr-only">Coronar peón</h2>
@@ -65,6 +73,30 @@
       </div>
       <button class="promotion-cancel" type="submit" value="cancel" title="Cancelar"><span aria-hidden="true">×</span><span class="sr-only">Cancelar</span></button>
     </form>
+  </dialog>
+  <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-title" aria-describedby="account-description">
+    <div class="account-dialog-top"><span class="account-wordmark"><span aria-hidden="true">♞</span> is2-chess</span><button id="account-close" class="account-close" type="button" aria-label="Cerrar cuenta">×</button></div>
+    <p class="eyebrow">TU SIGUIENTE MOVIMIENTO</p>
+    <h2 id="account-title">Qué bueno verte.</h2>
+    <p id="account-description" class="account-description">Introduce tus credenciales para comprobar tu acceso.</p>
+    <div id="account-tabs" class="account-tabs" role="tablist" aria-label="Acceso a tu cuenta">
+      <button id="account-login-tab" type="button" role="tab" aria-selected="true" aria-controls="account-panel" data-account-mode="login">Iniciar sesión</button>
+      <button id="account-register-tab" type="button" role="tab" aria-selected="false" aria-controls="account-panel" data-account-mode="register" tabindex="-1">Crear cuenta</button>
+    </div>
+    <div id="account-panel" role="tabpanel" aria-labelledby="account-login-tab">
+      <form id="account-form" novalidate>
+        <label for="account-username">Nombre de usuario</label>
+        <input id="account-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Tu nombre en el tablero" required autofocus>
+        <label for="account-password">Contraseña</label>
+        <div class="account-password-field"><input id="account-password" name="password" type="password" autocomplete="current-password" required><button id="account-show-password" type="button" aria-label="Mostrar contraseña" aria-pressed="false">Mostrar</button></div>
+        <p id="account-password-help" class="account-field-help" hidden>Entre 12 y 128 caracteres. Puedes usar una frase con espacios.</p>
+        <div id="account-confirmation-field" hidden><label for="account-confirmation">Repite la contraseña</label><input id="account-confirmation" name="confirmation" type="password" autocomplete="new-password" disabled></div>
+        <p id="account-feedback" class="account-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+        <button id="account-submit" class="primary-button account-submit" type="submit"><span id="account-submit-label">Iniciar sesión</span><span class="account-submit-arrow" aria-hidden="true">→</span></button>
+      </form>
+      <section id="account-success" class="account-success" hidden aria-live="polite"><span class="account-success-icon" aria-hidden="true">✓</span><h3>Hola, <span id="account-success-name"></span>.</h3><p>Tus credenciales son correctas. Esta comprobación se mantiene mientras tengas abierta esta página.</p><button id="account-return" class="primary-button" type="button">Volver al tablero <span aria-hidden="true">→</span></button></section>
+    </div>
+    <p class="account-dialog-note"><span aria-hidden="true">◇</span> Tu espacio. Tu siguiente movimiento.</p>
   </dialog>
 </body>
 </html>

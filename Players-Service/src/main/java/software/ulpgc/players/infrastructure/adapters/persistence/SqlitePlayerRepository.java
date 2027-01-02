@@ -11,14 +11,12 @@ public final class SqlitePlayerRepository implements PlayerRepository {
     private final SqliteDatabase database;
     private final PlayerSql players = new PlayerSql();
 
-    private SqlitePlayerRepository(SqliteDatabase database) {
+    public SqlitePlayerRepository(SqliteDatabase database) {
         this.database = database;
     }
 
     public static SqlitePlayerRepository open(Path path) {
-        var database = new SqliteDatabase(path);
-        new SqlitePlayerSchema().initialize(database);
-        return new SqlitePlayerRepository(database);
+        return new SqlitePlayerRepository(SqliteDatabase.open(path));
     }
 
     @Override

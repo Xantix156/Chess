@@ -11,7 +11,6 @@
     <modules>
         <module>Game-Service</module>
         <module>Players-Service</module>
-        <module>Authentication-Service</module>
     </modules>
 
     <properties>
